@@ -547,6 +547,9 @@ Desktop/KeyLens 完整版（含参考库，勿外发）/KeyLens-完整版.exe
 ```
 
 公开版不含参考样本；完整版包含真实 keybox 参考库，只能保存在本机，**不得上传或转发**。
+
+公开源码仓库不包含 `site/downloads/` 中的二进制；请从产品页下载，或运行
+`build_public.ps1` 自行构建。
 桌面完整版目录带有“勿外发”警告；对外分享请使用 `KeyLens 最新版` 中的公开版。
 
 核心参数：`--onedir --windowed --noupx --icon app.ico --add-data ...`；入口
