@@ -1,5 +1,8 @@
 # KeyLens 产品介绍页
 
+公网地址：<https://kazaf080726.github.io/KeyLens/>
+
+
 纯静态部署目录，无后端、无构建步骤、无第三方 JS/CSS。
 
 ## 本地预览
