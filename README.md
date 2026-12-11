@@ -54,3 +54,12 @@ pwsh -File .\build_public.ps1
 ## 截图来源
 
 所有产品截图来自本工具真实界面，原始文件在项目根目录 `验收截图/`，未使用 AI 生成假 UI。
+
+
+## Google 收录
+
+1. Search Console 选择 **网址前置字元**：`https://kazaf080726.github.io/KeyLens/`；
+2. 用 `site/google211650c4638e4e7e.html` 验证；
+3. Sitemaps 提交 `https://kazaf080726.github.io/KeyLens/sitemap.xml`；
+4. URL 检查 → 请求编入索引；
+5. 新站通常数天到数周才出现，不要重复刷请求。
