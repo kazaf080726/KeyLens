@@ -1,0 +1,2 @@
+# KeyLens uses only the Python standard library.
+# No packages are required. Python 3.10+ recommended.

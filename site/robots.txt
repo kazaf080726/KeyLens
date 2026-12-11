@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://kazaf080726.github.io/KeyLens/sitemap.xml

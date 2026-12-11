@@ -1,0 +1,480 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="KeyLens 密钥解剖台：面向 Android keybox 的本地严格校验与 Google 官方吊销检测工具。Windows x64，无需安装 Python。">
+  <meta property="og:title" content="KeyLens · 密钥解剖台">
+  <meta property="og:description" content="把每一把 Android Keybox，拆到你看得懂。本地严格校验 + 联网吊销检测。">
+  <meta property="og:type" content="website">
+  <meta property="og:image" content="https://kazaf080726.github.io/KeyLens/assets/hero-app.webp">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="KeyLens · 密钥解剖台">
+  <meta name="twitter:description" content="Android Keybox 深度解析：本地严格校验 + Google 官方吊销检测。Windows x64，公开版含 exe 下载。">
+  <meta name="twitter:image" content="https://kazaf080726.github.io/KeyLens/assets/hero-app.webp">
+  <title>KeyLens · 密钥解剖台 — Android Keybox 深度解析</title>
+  <link rel="icon" href="favicon.ico" sizes="any">
+  <link rel="icon" href="assets/brand-icon.png" type="image/png" sizes="512x512">
+  <link rel="canonical" href="https://kazaf080726.github.io/KeyLens/">
+  <link rel="sitemap" type="application/xml" href="https://kazaf080726.github.io/KeyLens/sitemap.xml">
+  <meta name="robots" content="index,follow,max-image-preview:large,max-snippet:-1,max-video-preview:-1">
+  <meta name="author" content="KeyLens">
+  <meta name="keywords" content="Android keybox, KeyLens, 密钥解剖台, keybox 解析, attestation, 吊销检测, 密钥有效性">
+  <meta property="og:url" content="https://kazaf080726.github.io/KeyLens/">
+  <meta property="og:site_name" content="KeyLens · 密钥解剖台">
+  <meta property="og:locale" content="zh_CN">
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@type": "SoftwareApplication",
+    "name": "KeyLens 密钥解剖台",
+    "alternateName": "KeyLens",
+    "url": "https://kazaf080726.github.io/KeyLens/",
+    "sameAs": ["https://github.com/kazaf080726/KeyLens"],
+    "description": "面向 Android keybox 的本地严格校验与 Google 官方吊销检测工具，支持 L0–L10 证据链、证书链/私钥/根类型/逐证书有效期分析、主备排序与联网深度字段。",
+    "applicationCategory": "SecurityApplication",
+    "operatingSystem": "Windows 10, Windows 11",
+    "softwareVersion": "1.1.1",
+    "datePublished": "2026-12-11",
+    "downloadUrl": "https://kazaf080726.github.io/KeyLens/downloads/KeyLens-windows-x64-public.zip",
+    "installUrl": "https://kazaf080726.github.io/KeyLens/downloads/KeyLens-portable-public.exe",
+    "image": "https://kazaf080726.github.io/KeyLens/assets/hero-app.webp",
+    "screenshot": "https://kazaf080726.github.io/KeyLens/assets/hero-app.webp",
+    "featureList": ["L0-L10 evidence layers", "Local strict validation", "Google official revocation check", "Adaptive multithreading", "Public build without reference samples"],
+    "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"},
+    "isAccessibleForFree": true
+  }
+  </script>
+  <link rel="stylesheet" href="styles.css">
+  <script defer src="app.js"></script>
+  <noscript><style>.reveal{opacity:1!important;transform:none!important}</style></noscript>
+</head>
+<body>
+  <a class="skip-link" href="#main">跳到主要内容</a>
+
+  <header class="nav" id="nav">
+    <div class="nav__inner">
+      <a class="brand" href="#top" aria-label="KeyLens 首页">
+        <img src="assets/brand-icon.png" width="32" height="32" alt="">
+        <span class="brand__text">KeyLens<span>.</span></span>
+        <span class="brand__sub">密钥解剖台</span>
+      </a>
+      <nav class="nav__links" id="navLinks" aria-label="主导航">
+        <a href="#why">为什么</a>
+        <a href="#features">能力</a>
+        <a href="#modes">模式</a>
+        <a href="#depth">深度</a>
+        <a href="#faq">FAQ</a>
+        <a href="https://github.com/kazaf080726/KeyLens" target="_blank" rel="noopener">GitHub ↗</a>
+        <a class="nav__download" href="#download">下载</a>
+      </nav>
+      <div class="nav__actions">
+        <button class="icon-btn" id="themeToggle" type="button" aria-label="切换明暗主题" title="切换明暗主题">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5 8.5 8.5 0 1 0 20.5 14.2Z"/></svg>
+        </button>
+        <button class="icon-btn nav__menu" id="menuToggle" type="button" aria-label="打开导航" aria-expanded="false" aria-controls="navLinks">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main">
+    <!-- HERO -->
+    <section class="hero" id="top">
+      <div class="hero__glow" aria-hidden="true"></div>
+      <div class="wrap hero__grid">
+        <div class="hero__copy">
+          <div class="eyebrow"><span class="eyebrow__dot"></span> KEYLENS · WINDOWS X64 · LOCAL-FIRST FORENSICS</div>
+          <h1><span class="h1-line">把每一把 Keybox，</span><br><span class="h1-line gradient-text">拆到你看得懂。</span></h1>
+          <p class="hero__lead">面向 Android keybox 的深度解析工具。先把证书链、私钥、根类型、逐证书有效期和结构异常拆开，再决定要不要查 Google 官方吊销列表。</p>
+          <div class="hero__actions">
+            <a class="btn btn--primary" href="#download">
+              下载 Windows x64
+              <span class="btn__meta">exe / zip · 无需 Python</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+            </a>
+            <a class="btn btn--ghost" href="#modes">先看本地 / 联网差异</a>
+            <a class="btn btn--ghost github-cta" href="https://github.com/kazaf080726/KeyLens" target="_blank" rel="noopener">
+              GitHub 开源
+              <span class="btn__meta">源码 / Issues / License</span>
+              <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2C6.5 2 2 6.6 2 12.2c0 4.5 2.9 8.3 6.8 9.7.5.1.7-.2.7-.5v-1.7c-2.8.6-3.4-1.2-3.4-1.2-.5-1.2-1.1-1.5-1.1-1.5-.9-.6.1-.6.1-.6 1 .1 1.5 1 1.5 1 .9 1.5 2.3 1.1 2.9.8.1-.7.4-1.1.7-1.4-2.2-.3-4.6-1.1-4.6-5 0-1.1.4-2 1-2.7-.1-.3-.4-1.3.1-2.6 0 0 .8-.3 2.7 1a9.3 9.3 0 0 1 5 0c1.9-1.3 2.7-1 2.7-1 .5 1.3.2 2.3.1 2.6.6.7 1 1.6 1 2.7 0 3.9-2.4 4.7-4.6 5 .4.3.7 1 .7 2v3c0 .3.2.6.7.5 3.9-1.4 6.8-5.2 6.8-9.7C22 6.6 17.5 2 12 2Z"/></svg>
+            </a>
+          </div>
+          <div class="hero__meta">
+            <span><b>v1.1.1</b> · 2026-12-11</span>
+            <span class="dot-sep"></span>
+            <span>Python 3.15 / PyInstaller 6.22</span>
+            <span class="dot-sep"></span>
+            <span>Windows 10 / 11 · x64</span>
+          </div>
+          <div class="trust-line">
+            <span><i class="status-dot"></i> 本地版零远程请求</span>
+            <span><i class="status-dot status-dot--violet"></i> 联网只查 Google 官方 status</span>
+            <span><i class="status-dot status-dot--muted"></i> 不发送 keybox 内容</span>
+          </div>
+        </div>
+
+        <div class="hero__visual">
+          <div class="browser-frame">
+            <div class="browser-frame__bar">
+              <span class="browser-dot"></span><span class="browser-dot"></span><span class="browser-dot"></span>
+              <span class="browser-url">127.0.0.1 · KeyLens</span>
+              <span class="browser-mode">ONLINE</span>
+            </div>
+            <img class="browser-frame__image" src="assets/hero-app.webp" width="1200" height="565" alt="KeyLens 真实运行界面：导入、进度、远程吊销与统计" fetchpriority="high">
+          </div>
+          <div class="hero__caption">真实运行截图 · 联网版 · 已裁去密钥标识</div>
+          <div class="float-card float-card--local">
+            <span class="float-card__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 3 8.4 7 10 4-1.6 7-5.3 7-10V6z"/><path d="m9 12 2 2 4-5"/></svg></span>
+            <span><b>本地版</b><small>零远程 · 严格清单</small></span>
+          </div>
+          <div class="float-card float-card--online">
+            <span class="float-card__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg></span>
+            <span><b>联网版</b><small>官方吊销 + 深度字段</small></span>
+          </div>
+        </div>
+      </div>
+
+      <div class="wrap hero__strip">
+        <div><b>自备</b><span>参考库（公开版不内置）</span></div>
+        <div><b>L0–L10</b><span>逐层证据链</span></div>
+        <div><b>32</b><span>自动化测试</span></div>
+        <div><b>0</b><span>本地版远程请求</span></div>
+        <div><b>1</b><span>官方吊销端点</span></div>
+      </div>
+    </section>
+
+    <!-- WHY -->
+    <section class="section" id="why">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker">01 / THE QUESTIONS</div>
+          <h2>先回答四个必须回答的问题。</h2>
+          <p>KeyLens 不把“有效”压缩成一个绿勾。它把归属、日期、主备和吊销拆成可追溯的证据。</p>
+        </div>
+        <div class="why-grid">
+          <article class="why-card reveal">
+            <span class="card-index">01</span>
+            <div class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h10M4 17h7"/><circle cx="18" cy="16" r="3"/></svg></div>
+            <h3>这到底是谁的 Keybox？</h3>
+            <p>从扩展字段和结构证据识别 Google、OnePlus、小米与其他品牌；没有可信字段就标未知，不从 CA 名称硬猜。</p>
+            <span class="card-foot">归属 · 设备类型 · 参考相似度</span>
+          </article>
+          <article class="why-card reveal">
+            <span class="card-index">02</span>
+            <div class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg></div>
+            <h3>到底哪一天过期？</h3>
+            <p>只看叶证书 <code>notAfter</code> 的精确时刻并换算成本地时间。字段 7 是系统补丁级别，不是到期日。</p>
+            <span class="card-foot">精确时刻 · 本地日期 · 逐证书有效期</span>
+          </article>
+          <article class="why-card reveal">
+            <span class="card-index">03</span>
+            <div class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 8l7-5 7 5M5 16l7 5 7-5"/></svg></div>
+            <h3>哪把适合主用，哪把备用？</h3>
+            <p>按厂商 + 设备类型分组，只有通过硬校验、供应状态、完整性、根类型和手机条件的密钥才进入主备排序。</p>
+            <span class="card-foot">主密钥 · 备用 · 重复项隔离</span>
+          </article>
+          <article class="why-card reveal">
+            <span class="card-index">04</span>
+            <div class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 3 8.4 7 10 4-1.6 7-5.3 7-10V6z"/><path d="M9 12h6"/></svg></div>
+            <h3>它现在被吊销了吗？</h3>
+            <p>联网版只查 Google 官方 attestation/status。查询失败标未知，不冒充“未吊销”；REVOKED 与 SUSPENDED 都按强负面处理。</p>
+            <span class="card-foot">四状态 · 12h 缓存 · 原始状态保留</span>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- FEATURES BENTO -->
+    <section class="section section--tight" id="features">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker">02 / CAPABILITIES</div>
+          <h2>不是“扫一下”，是把证据链拆开。</h2>
+          <p>从字符到证书链，从本地严格校验到官方吊销查询，每一层都能单独解释。</p>
+        </div>
+        <div class="bento">
+          <article class="bento-card bento-card--wide reveal">
+            <div class="bento-head">
+              <span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M8 9h8M8 13h5M8 17h3"/></svg></span>
+              <span class="tag">L0–L10</span>
+            </div>
+            <h3>每一层都能单独打开</h3>
+            <p>原始层、字符层、字节层、编码层、字段层、校验层、位级层、厂商层、日期层、参考层、结论层。不是装饰性编号，每一层都有实际表格和证据。</p>
+            <div class="layer-pills">
+              <span>L0 原文</span><span>L1 字符</span><span>L2 字节</span><span>L3 编码</span><span>L4 字段</span><span>L5 校验</span><span>L6 位级</span><span>L7 厂商</span><span>L8 日期</span><span>L9 参考</span><span>L10 结论</span>
+            </div>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head"><span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 3 8.4 7 10 4-1.6 7-5.3 7-10V6z"/><path d="m9 12 2 2 4-5"/></svg></span><span class="tag">LOCAL</span></div>
+            <h3>本地版：零远程</h3>
+            <p>链验签、私钥匹配、逐证书有效期、根类型、结构异常全部本地完成。不打开 socket，只读缓存。</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head"><span class="card-icon card-icon--violet"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z"/></svg></span><span class="tag">ONLINE</span></div>
+            <h3>联网版：只查官方</h3>
+            <p>先跑完整本地版，再 GET Google 官方 status 列表；12 小时缓存、四状态、可强制刷新。</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head"><span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/><circle cx="18" cy="18" r="2.5"/></svg></span><span class="tag">THREADS</span></div>
+            <h3>自适应多线程</h3>
+            <p>按逻辑核心、物理核心、可用内存和当前负载规划 CPU / IO 线程与批大小；低配自动降级，单条失败不影响整批。</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head"><span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 4v16M4 12h16"/></svg></span><span class="tag">CHAIN</span></div>
+            <h3>链 / 根 / 密钥</h3>
+            <p>ECDSA P-256/P-384 与 RSA PKCS#1 v1.5 逐环验签；内置 Google / AOSP EC / AOSP RSA / Knox / Unknown 根类型识别。</p>
+          </article>
+
+          <article class="bento-card reveal">
+            <div class="bento-head"><span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/></svg></span><span class="tag">EXPORT</span></div>
+            <h3>报告与重命名映射</h3>
+            <p>CSV / Markdown / TXT / JSON；全批次分析结束后生成重命名预览，必须明确选择「原地 / 副本」，支持部分勾选、重名序号与映射表导出；模式、吊销来源和缓存时间都写入导出。</p>
+          </article>
+
+          <article class="bento-card bento-card--accent reveal">
+            <div class="bento-head"><span class="tag tag--strong">NO TELEMETRY</span></div>
+            <h3>没有账号，没有上传，没有后台。</h3>
+            <p>本地 HTTP 服务只绑定 <code>127.0.0.1</code>，页面令牌校验。联网版请求体为空，不携带 keybox、序列号或私钥。</p>
+            <a class="text-link" href="#trust">看透明边界 <span aria-hidden="true">→</span></a>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <!-- MODES -->
+    <section class="section" id="modes">
+      <div class="wrap">
+        <div class="section-head reveal">
+          <div class="kicker">03 / TWO MODES</div>
+          <h2>两种模式，不是同一种妥协。</h2>
+          <p>启动时必须显式选择；没有默认选项、没有跳过、没有超时自动进入。模式贯穿任务、结果、导出和重命名映射。</p>
+        </div>
+        <div class="mode-table reveal" role="table" aria-label="本地版与联网版对比">
+          <div class="mode-row mode-row--head" role="row">
+            <div role="columnheader">能力 / 边界</div>
+            <div role="columnheader" class="mode-local"><span class="mode-dot"></span>本地版</div>
+            <div role="columnheader" class="mode-online"><span class="mode-dot"></span>联网版</div>
+          </div>
+          <div class="mode-row" role="row"><div role="cell">远程请求</div><div role="cell" class="is-good">零请求</div><div role="cell">仅 Google 官方 status GET</div></div>
+          <div class="mode-row" role="row"><div role="cell">本地严格校验</div><div role="cell" class="is-good">完整</div><div role="cell" class="is-good">先完整执行本地版</div></div>
+          <div class="mode-row" role="row"><div role="cell">吊销状态</div><div role="cell">只读缓存 / 未知</div><div role="cell">未吊销 / 已吊销 / 查询失败 / 使用缓存</div></div>
+          <div class="mode-row" role="row"><div role="cell">缓存</div><div role="cell">只读，不写、不刷新</div><div role="cell">12h 优先，失败回退并标“可能不是最新”</div></div>
+          <div class="mode-row" role="row"><div role="cell">深度字段</div><div role="cell">L0–L10 + 根类型 / 逐证书有效期</div><div role="cell">额外：来源、安全级别、Attestation、RKP、可解释评级</div></div>
+          <div class="mode-row" role="row"><div role="cell">适用场景</div><div role="cell">离线审计、断网环境、先做本地证据</div><div role="cell">需要官方吊销状态和更完整的联网元数据</div></div>
+        </div>
+        <div class="mode-shots reveal">
+          <figure>
+            <img src="assets/mode-gate.webp" width="1060" height="685" loading="lazy" alt="KeyLens 真实启动模式选择界面，本地版与联网版必须显式选择">
+            <figcaption>启动模式门 · 真实截图 · 不默认、不跳过</figcaption>
+          </figure>
+          <figure>
+            <img src="assets/local-strict.webp" width="1100" height="1017" loading="lazy" alt="KeyLens 真实本地版 L5 严格校验清单与证书链">
+            <figcaption>本地版 L5 · 严格校验清单（截图已裁去密钥标识）</figcaption>
+          </figure>
+        </div>
+        <div class="mode-note reveal">
+          <span class="mode-note__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 3 8.4 7 10 4-1.6 7-5.3 7-10V6z"/></svg></span>
+          <p><b>为什么没有“自动？”</b> 联网与否会改变结论边界。KeyLens 不替你默认，也不静默降级；选择后写入会话，切换模式需重启。</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- DEPTH -->
+    <section class="section section--split" id="depth">
+      <div class="wrap depth-grid">
+        <div class="depth-copy reveal">
+          <div class="kicker">04 / DEPTH</div>
+          <h2>拆到字段，也拆到“为什么”。</h2>
+          <p>技术用户不需要更多形容词，需要的是：哪个字段、什么算法、哪张证书、哪次查询、什么时间。</p>
+          <ul class="check-list">
+            <li>逐环 issuer / subject、签名算法、序列号、SHA-256</li>
+            <li>每张证书独立的 notBefore / notAfter 判断</li>
+            <li>私钥格式、曲线/位数、公钥指纹，不输出私钥</li>
+            <li>Attestation 的 RootOfTrust、challenge、安全级别</li>
+            <li>Provisioning 的 DER OCTET STRING 与 CBOR map</li>
+          </ul>
+          <a class="text-link" href="#download">拿到 exe 自己看 <span aria-hidden="true">→</span></a>
+        </div>
+        <div class="depth-visual reveal">
+          <img src="assets/online-deep.webp" width="1050" height="750" loading="lazy" alt="KeyLens 真实联网深度信息面板：来源识别、安全级别、吊销来源、私钥信息与多维评级">
+          <div class="image-caption">真实运行截图 · 联网版深度信息（已裁去密钥标识）</div>
+        </div>
+      </div>
+
+      <div class="wrap">
+        <div class="accordion reveal">
+          <details open>
+            <summary><span class="acc-id">L0–L4</span><span>输入 / 字符 / 字节 / 编码 / 字段</span><span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>文件长度、行数、前后缀、分隔符、字节分布、编码线索、XML/PEM 结构、证书数量与字段表。先确认输入本身是什么。</p></div>
+          </details>
+          <details>
+            <summary><span class="acc-id">L5</span><span>严格校验清单</span><span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>XML 结构、证书数量、私钥格式、私钥↔叶证书、逐环链签名、根自签名、根类型、链布局、逐证书有效期、重复/截断、DeviceID。每项通过/失败/未知，附观察值和依据。</p></div>
+          </details>
+          <details>
+            <summary><span class="acc-id">L6–L9</span><span>位级 / 厂商 / 日期 / 参考</span><span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>位模式与字节频率、厂商字段证据、日期候选与字段 7 的区分、与本地参考库的结构相似度和标签冲突。参考库只读，启动时解析一次。</p></div>
+          </details>
+          <details>
+            <summary><span class="acc-id">L10</span><span>结论 / 主备 / 吊销 / 未知项</span><span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>一句话结论、状态、置信度、主备建议、证据引用、风险与未知项。联网版在此之上增加 Keybox 来源、安全级别、完整链布局、Attestation、RKP 元数据和逐项评级。</p></div>
+          </details>
+          <details>
+            <summary><span class="acc-id">ON</span><span>联网深度字段</span><span class="acc-arrow">+</span></summary>
+            <div class="acc-body">
+              <div class="field-grid">
+                <div><b>来源识别</b><span>Google hardware root certificate / Google RKP 候选 / Built-in template / Unknown，带置信度和证据。</span></div>
+                <div><b>安全级别</b><span>attestationSecurityLevel 或叶证书 Subject O=TEE / StrongBox。</span></div>
+                <div><b>Attestation</b><span>version、securityLevel、challenge、uniqueId、RootOfTrust、deviceLocked、verifiedBootState、verifiedBootHash、purpose。</span></div>
+                <div><b>Provisioning</b><span>完整 DER hex、SHA-256、CBOR map；不把 Provisioning 扩展直接等同于 RKP。</span></div>
+              </div>
+            </div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRUST -->
+    <section class="section" id="trust">
+      <div class="wrap trust-grid">
+        <div class="trust-copy reveal">
+          <div class="kicker">05 / TRUST</div>
+          <h2>你不需要“相信网页”。</h2>
+          <p>需要检查的是网络行为、请求内容和校验值，而不是一段营销文案。</p>
+          <div class="trust-list">
+            <div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16M12 4v16"/></svg></span><p><b>本地版：零远程请求</b><small>代码路径不调用 socket / HTTP；服务端强制。可断网使用。</small></p></div>
+            <div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></svg></span><p><b>联网版：只访问一个端点</b><small><code>android.googleapis.com/attestation/status</code>，GET 无请求体，拒绝重定向。</small></p></div>
+            <div><span class="trust-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 8h8M8 12h5"/></svg></span><p><b>不发送 keybox 内容</b><small>不包含 keybox、序列号、私钥、设备标识或用户数据。没有遥测、账号或后台。</small></p></div>
+          </div>
+        </div>
+        <div class="trust-panel reveal">
+          <div class="trust-panel__head"><span class="status-dot"></span> NETWORK POLICY</div>
+          <pre><code>LOCAL   → 0 requests
+ONLINE  → GET /attestation/status
+BODY    → empty
+UPLOAD  → none
+CACHE   → 12h, local only</code></pre>
+          <div class="trust-panel__foot">查询失败 = 未知，不是“未吊销”。<br>吊销未命中 ≠ Play Integrity 必过。</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- DOWNLOAD -->
+    <section class="section" id="download">
+      <div class="wrap">
+        <div class="download-panel reveal">
+          <div class="download-copy">
+            <div class="kicker">06 / DOWNLOAD</div>
+            <h2>拿到 exe，开始拆。</h2>
+            <p>公开版 exe 方便直接运行；长期使用推荐 <b>onedir 压缩包</b>，启动更快。公开版<strong>不内置参考库</strong>，请把自己的“有效密钥参考 / 无效密钥参考”放到 exe 同级目录。</p>
+            <div class="download-facts">
+              <span>v1.1.1</span><span>2026-12-11</span><span>Windows 10 / 11 · x64</span><span>无需安装 Python</span>
+            </div>
+            <div class="download-actions">
+              <a class="btn btn--primary" href="downloads/KeyLens-portable-public.exe" download>
+                直接下载 exe
+                <span class="btn__meta">10.92 MiB · 单文件</span>
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
+              </a>
+              <a class="btn btn--ghost" href="downloads/KeyLens-windows-x64-public.zip" download>推荐压缩包 · 启动更快（11.12 MiB）</a>
+            </div>
+            <p class="tiny-note"><strong>公开版不含任何参考样本</strong>（避免公开真实 keybox 私钥）。首次使用请自备参考目录；证书/私钥/日期/吊销等核心检查仍可运行。<br>未签名构建。SmartScreen 可能提示“未知发布者”；请核对下方 SHA-256，或按 <a href="#build">可复现构建</a> 自行打包。</p>
+          </div>
+
+          <aside class="download-card" aria-label="下载校验信息">
+            <div class="download-card__top"><span>RELEASE / WINDOWS X64</span><span class="pill">STABLE</span></div>
+            <dl class="file-list">
+              <div><dt>压缩包</dt><dd>KeyLens-windows-x64-public.zip</dd></div>
+              <div><dt>大小</dt><dd>11.12 MiB</dd></div>
+              <div><dt>更新</dt><dd>2026-12-11</dd></div>
+              <div><dt>单文件</dt><dd>KeyLens-portable-public.exe · 10.92 MiB</dd></div>
+            </dl>
+            <div class="sha-block">
+              <div class="sha-block__head"><span>SHA-256 · 单文件 exe</span><button class="copy-btn" type="button" data-copy="8f086af08fb4d7ac063a28a26c12431532da541f7d23eae8dcbd9378b11f2ae2">复制</button></div>
+              <code class="sha">8f086af08fb4d7ac063a28a26c12431532da541f7d23eae8dcbd9378b11f2ae2</code>
+            </div>
+            <div class="sha-block sha-block--zip">
+              <div class="sha-block__head"><span>SHA-256 · 推荐压缩包</span><button class="copy-btn" type="button" data-copy="e0bd85ad70bb18933d5fb1f384b924b2b8b69d4bff4c8ea47edde82642156c83">复制</button></div>
+              <code class="sha">e0bd85ad70bb18933d5fb1f384b924b2b8b69d4bff4c8ea47edde82642156c83</code>
+            </div>
+            <div class="download-card__foot">
+              <span>只从本页下载。</span>
+              <a href="downloads/SHA256SUMS.txt" download>SHA256SUMS.txt</a>
+            </div>
+          </aside>
+        </div>
+      </div>
+    </section>
+
+    <!-- FAQ -->
+    <section class="section" id="faq">
+      <div class="wrap faq-grid">
+        <div class="section-head reveal">
+          <div class="kicker">07 / FAQ</div>
+          <h2>下载前，先把边界说清楚。</h2>
+          <p>如果下面这些问题不重要，这个工具可能不适合你。</p>
+        </div>
+        <div class="faq-list reveal">
+          <details>
+            <summary>本地版和联网版到底有什么区别？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>本地版完全不发起远程请求，只做本地密码学/结构校验和只读缓存；联网版先完整跑本地版，再查 Google 官方吊销列表并提取更多联网元数据。模式启动时必须显式选择，没有默认值。</p></div>
+          </details>
+          <details>
+            <summary>吊销未命中，是不是一定生效？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>不是。未命中只表示该证书序列号没有出现在当前 Google 吊销列表中；它不等于 Play Integrity 必过、设备一定被 Google 认可，或服务端策略一定放行。查询失败同样只代表未知。</p></div>
+          </details>
+          <details>
+            <summary>为什么 exe 启动稍慢？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>推荐的是 onedir 压缩包，启动较快。单文件 exe 使用 PyInstaller 打包，首次运行需要把内置的 Python 运行时和资源解压到临时目录，因此会慢几秒；这不是卡死。</p></div>
+          </details>
+          <details>
+            <summary>杀毒软件 / SmartScreen 报毒或拦截怎么办？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>这是未签名的 PyInstaller 打包程序常见的误报。先核对本页 SHA-256；如果仍不放心，可按 <a href="#build">构建说明</a> 用同一版本 Python 和 PyInstaller 自行构建，或把样本提交给杀毒厂商误报分析。不要从第三方网盘下载。</p></div>
+          </details>
+          <details>
+            <summary>需要安装 Python 吗？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>不需要。压缩包内是 Windows x64 可执行文件；系统要求 Windows 10/11 x64。解压后双击 <code>KeyLens.exe</code> 即可。</p></div>
+          </details>
+          <details>
+            <summary>参考库可以自己替换吗？<span class="acc-arrow">+</span></summary>
+            <div class="acc-body"><p>可以。优先读取 exe 同级的“有效密钥参考”“无效密钥参考”文件夹；不存在时才回退到打包内置副本。参考文件只读，不会修改原文件。</p></div>
+          </details>
+        </div>
+      </div>
+    </section>
+
+    <!-- BUILD -->
+    <section class="section section--build" id="build">
+      <div class="wrap build-grid">
+        <div class="build-copy reveal">
+          <div class="kicker">08 / REPRODUCIBLE BUILD</div>
+          <h2>不放心二进制，就自己构建。</h2>
+          <p>工具没有第三方 Python 运行依赖。网页下载包和下列命令使用同一入口与资源清单；构建产物不改变判定逻辑。</p>
+          <div class="build-meta"><span>Python 3.15.2</span><span>PyInstaller 6.22.3</span><span>Windows x64</span></div>
+        </div>
+        <div class="code-card reveal">
+          <div class="code-card__bar"><span>PowerShell</span><button class="copy-btn" type="button" data-copy="python -m pip install pyinstaller==6.22.3&#10;python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --icon app.ico --add-data &quot;web;web&quot; --add-data &quot;有效密钥参考;有效密钥参考&quot; --add-data &quot;无效密钥参考;无效密钥参考&quot; app.py">复制命令</button></div>
+          <pre><code>python -m pip install pyinstaller==6.22.3
+python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx --icon app.ico --add-data "web;web" --add-data "有效密钥参考;有效密钥参考" --add-data "无效密钥参考;无效密钥参考" app.py</code></pre>
+          <div class="code-card__foot">入口已调用 <code>multiprocessing.freeze_support()</code>；资源路径同时处理开发目录与 <code>sys._MEIPASS</code>。</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer class="footer">
+    <div class="wrap footer__inner">
+      <div class="footer__brand"><img src="assets/brand-icon.png" width="24" height="24" alt=""> <b>KeyLens</b> · 密钥解剖台</div>
+      <div class="footer__meta">本地鉴定工具 · 不提供密钥生成、签名、伪造或绕过 · 仅分析你有权持有的文件</div>
+      <div class="footer__links"><a href="#trust">透明边界</a><a href="#download">下载</a><a href="#build">构建</a><a href="https://github.com/kazaf080726/KeyLens" target="_blank" rel="noopener">GitHub 源码 ↗</a><a href="github/">GitHub 重定向</a></div>
+    </div>
+  </footer>
+</body>
+</html>

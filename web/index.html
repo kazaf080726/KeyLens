@@ -1,0 +1,724 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="dark" data-motion="full" data-perf="beauty">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="keylens-token" content="__KEYLENS_TOKEN__">
+  <meta name="color-scheme" content="dark light">
+  <meta name="description" content="KeyLens 密钥解剖台：启动时显式选择本地版或联网版的 Android keybox 归属与有效性深度解析工具。">
+  <title>KeyLens · 密钥解剖台</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+</head>
+<body class="boot-locked">
+  <!-- 启动模式选择：选择前主界面不可用，不提供关闭或跳过 -->
+  <div class="mode-gate" id="modeGate" role="dialog" aria-modal="true" aria-labelledby="modeTitle">
+    <div class="mode-gate__ambient" aria-hidden="true"></div>
+    <section class="mode-gate__card glass-strong" tabindex="-1">
+      <div class="mode-gate__brand">
+        <div class="brand__mark">
+          <svg viewBox="0 0 64 64" role="img" aria-hidden="true">
+            <path d="M32 5 55 18v28L32 59 9 46V18Z" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <circle cx="32" cy="28" r="8.5" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <path d="M32 36v13M32 43h8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/>
+            <circle cx="32" cy="28" r="3.2" fill="currentColor"/>
+          </svg>
+        </div>
+        <div><div class="brand__name">KeyLens<span class="brand__dot">.</span></div><div class="brand__sub">本次会话 · 启动模式选择</div></div>
+      </div>
+      <div class="section-kicker">MODE SELECTION · REQUIRED</div>
+      <h1 id="modeTitle">先决定这次怎么查。</h1>
+      <p class="mode-gate__lead">每次启动都必须显式选择；<strong>不会默认选中</strong>，也不会超时自动进入。选择会记录在本次会话、每个解析结果与导出报告中。</p>
+      <div class="mode-grid">
+        <button class="mode-option mode-option--local" type="button" data-mode="local" id="modeLocal">
+          <span class="mode-option__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 5 6v5c0 4.7 3 8.4 7 10 4-1.6 7-5.3 7-10V6z" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="m9 12 2 2 4-5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg></span>
+          <span class="mode-option__tag">严格校验 · 零远程请求</span>
+          <strong>本地版</strong>
+          <span class="mode-option__desc">只用本地 keybox、参考文件、只读吊销缓存与本地密码学校验。链、私钥、根类型、逐证书有效期、结构异常全部严格检查；不声称已生效或未被吊销。</span>
+          <span class="mode-option__bullets"><span>✓ 严格校验清单</span><span>✓ 主备建议</span><span>✓ L0–L10</span><span>— 无实时吊销</span></span>
+          <span class="mode-option__cta">进入本地版 <span aria-hidden="true">→</span></span>
+        </button>
+        <button class="mode-option mode-option--online" type="button" data-mode="online" id="modeOnline">
+          <span class="mode-option__icon"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M3 12h18M12 3c2.6 2.6 4 5.6 4 9s-1.4 6.4-4 9c-2.6-2.6-4-5.6-4-9s1.4-6.4 4-9z" fill="none" stroke="currentColor" stroke-width="1.5"/></svg></span>
+          <span class="mode-option__tag">丰富 · 准确优先</span>
+          <strong>联网版</strong>
+          <span class="mode-option__desc">先完整执行本地版；再访问 Google 官方 attestation/status 吊销列表，并叠加 Keybox 来源、安全级别、Attestation 扩展、RKP 元数据与可解释评级。</span>
+          <span class="mode-option__bullets"><span>✓ 本地版全部能力</span><span>✓ 吊销四状态</span><span>✓ 深度扒取</span><span>✓ 可强制刷新</span></span>
+          <span class="mode-option__cta">进入联网版 <span aria-hidden="true">→</span></span>
+        </button>
+      </div>
+      <div class="mode-gate__footer">
+        <span>联网版只访问 <code>https://android.googleapis.com/attestation/status</code>，不向任何第三方发送 keybox 内容。</span>
+        <span class="mode-gate__wait">等待你选择 · 不会自动进入 · 单文件 exe 首次启动解压可能需要数秒 <button class="mode-gate__quit" id="gateQuit" type="button">退出工具</button></span>
+      </div>
+      <div class="mode-gate__error hidden" id="modeGateError" role="alert"></div>
+    </section>
+  </div>
+
+  <a class="skip-link" href="#main">跳到主要内容</a>
+  <div class="ambient" aria-hidden="true">
+    <div class="ambient__grid"></div>
+    <div class="blob blob--one"></div>
+    <div class="blob blob--two"></div>
+    <div class="blob blob--three"></div>
+    <div class="blob blob--four"></div>
+    <div class="ambient__noise"></div>
+    <div class="cursor-glow" id="cursorGlow"></div>
+  </div>
+
+  <header class="topbar glass" id="topbar">
+    <div class="brand">
+      <div class="brand__mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" role="img">
+          <defs>
+            <linearGradient id="brandGradient" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#8ee8ff"/>
+              <stop offset=".55" stop-color="#b69cff"/>
+              <stop offset="1" stop-color="#ff9bd5"/>
+            </linearGradient>
+          </defs>
+          <path d="M32 5 55 18v28L32 59 9 46V18Z" fill="none" stroke="url(#brandGradient)" stroke-width="2.2" opacity=".9"/>
+          <circle cx="32" cy="28" r="8.5" fill="none" stroke="url(#brandGradient)" stroke-width="2.2"/>
+          <path d="M32 36v13M32 43h8" stroke="url(#brandGradient)" stroke-width="2.4" stroke-linecap="round"/>
+          <circle cx="32" cy="28" r="3.2" fill="url(#brandGradient)"/>
+        </svg>
+      </div>
+      <div class="brand__text">
+        <div class="brand__name">KeyLens<span class="brand__dot">.</span></div>
+        <div class="brand__sub" id="brandSub">密钥解剖台 · 本地鉴定工作台</div>
+      </div>
+    </div>
+    <div class="topbar__right">
+      <span class="mode-badge hidden" id="modeBadge"><span class="mode-badge__dot"></span><span id="modeBadgeText">本地版</span></span>
+      <div class="clock-chip" title="本机系统日期与时间；不联网校时">
+        <span class="pulse-dot" aria-hidden="true"></span>
+        <span id="localClock">读取本机时间…</span>
+      </div>
+      <button class="chip chip--button" id="resourceChip" type="button" title="打开性能与自适应并发说明">
+        <span class="chip__icon" data-icon="cpu"></span>
+        <span id="resourceText">检测硬件…</span>
+      </button>
+      <div class="topbar__actions">
+        <button class="icon-btn" id="themeBtn" type="button" aria-label="切换深色/浅色模式" title="切换主题">
+          <span data-icon="moon"></span>
+        </button>
+        <button class="icon-btn" id="motionBtn" type="button" aria-label="切换动效强度" title="动效：完整">
+          <span data-icon="spark"></span>
+        </button>
+        <button class="icon-btn" id="helpBtn" type="button" aria-label="打开帮助与术语" title="帮助与术语">
+          <span data-icon="help"></span>
+        </button>
+        <button class="icon-btn" id="settingsBtn" type="button" aria-label="打开设置" title="设置">
+          <span data-icon="sliders"></span>
+        </button>
+        <button class="icon-btn icon-btn--quit" id="quitBtn" type="button" aria-label="退出 KeyLens" title="退出 KeyLens（关闭本地服务）">
+          <span data-icon="power"></span>
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="app">
+    <section class="hero glass" id="hero">
+      <div class="hero__copy">
+        <div class="eyebrow" id="heroKicker"><span class="eyebrow__line"></span> LOCAL FORENSICS · 100% OFFLINE</div>
+        <h1>把每一把密钥，<br><span class="gradient-text">拆到你看得懂。</span></h1>
+        <p class="hero__lead" id="heroLead">
+          面向 Android keybox 的本地深度鉴定：识别 Google、OnePlus、小米与其他品牌，读取本机日期，
+          逐层拆到字符、字节、证书链与参考样本。小白看一句话，进阶看完整证据链。
+        </p>
+        <div class="hero__badges">
+          <span class="badge" id="netBadge"><span data-icon="shield"></span> 零上传 · 零联网</span>
+          <span class="badge"><span data-icon="layers"></span> L0–L10 证据链</span>
+          <span class="badge"><span data-icon="clock"></span> 本机日期判定</span>
+        </div>
+        <div class="hero__metrics">
+          <div class="hero-metric">
+            <span class="hero-metric__label">有效参考</span>
+            <strong id="heroValidRef">—</strong>
+            <span class="hero-metric__hint">本地只读索引</span>
+          </div>
+          <div class="hero-metric">
+            <span class="hero-metric__label">无效参考</span>
+            <strong id="heroInvalidRef">—</strong>
+            <span class="hero-metric__hint">结构 + 标签</span>
+          </div>
+          <div class="hero-metric">
+            <span class="hero-metric__label">当前本地日期</span>
+            <strong id="heroDate">—</strong>
+            <span class="hero-metric__hint">未联网校时</span>
+          </div>
+        </div>
+      </div>
+      <div class="hero__visual" aria-hidden="true">
+        <div class="orbital orbital--one"></div>
+        <div class="orbital orbital--two"></div>
+        <div class="orbital orbital--three"></div>
+        <div class="liquid-orb" id="liquidOrb">
+          <div class="liquid-orb__shine"></div>
+          <div class="liquid-orb__caustic"></div>
+          <div class="liquid-orb__core">
+            <svg viewBox="0 0 120 120" role="img" aria-label="密钥与证书链插画">
+              <defs>
+                <linearGradient id="orbStroke" x1="0" y1="0" x2="1" y2="1">
+                  <stop offset="0" stop-color="#dffaff"/>
+                  <stop offset=".5" stop-color="#a7c8ff"/>
+                  <stop offset="1" stop-color="#ffc5ec"/>
+                </linearGradient>
+              </defs>
+              <circle cx="60" cy="52" r="22" fill="none" stroke="url(#orbStroke)" stroke-width="2.2" opacity=".95"/>
+              <path d="M60 74v24M60 88h15M60 96h10" fill="none" stroke="url(#orbStroke)" stroke-width="3" stroke-linecap="round"/>
+              <circle cx="60" cy="52" r="8" fill="none" stroke="url(#orbStroke)" stroke-width="2"/>
+              <path d="M23 30c8-10 18-16 30-18M97 30c-8-10-18-16-30-18" fill="none" stroke="url(#orbStroke)" stroke-width="1.15" opacity=".45" stroke-dasharray="3 5"/>
+              <circle cx="22" cy="31" r="2.2" fill="#bcecff"/>
+              <circle cx="98" cy="31" r="2.2" fill="#ffb9e1"/>
+            </svg>
+          </div>
+          <div class="liquid-orb__label">LOCAL<br>ONLY</div>
+        </div>
+        <div class="orbit-tag orbit-tag--a">X.509</div>
+        <div class="orbit-tag orbit-tag--b">CBOR</div>
+        <div class="orbit-tag orbit-tag--c">ECDSA</div>
+      </div>
+      <div class="hero__scroll" aria-hidden="true"><span></span>向下开始</div>
+    </section>
+
+    <nav class="workspace-nav glass" aria-label="工作区导航">
+      <div class="nav-indicator" id="navIndicator"></div>
+      <button class="nav-item is-active" data-view="overview" type="button"><span data-icon="grid"></span>总览</button>
+      <button class="nav-item" data-view="advice" type="button"><span data-icon="star"></span>主备建议<span class="nav-badge" id="adviceBadge">0</span></button>
+      <button class="nav-item" data-view="categories" type="button"><span data-icon="tag"></span>分类</button>
+      <button class="nav-item" data-view="rename" type="button"><span data-icon="rename"></span>重命名</button>
+      <button class="nav-item" data-view="issues" type="button"><span data-icon="alert"></span>异常与日志</button>
+      <button class="nav-item" data-view="reference" type="button"><span data-icon="book"></span>参考库</button>
+      <button class="nav-item" data-view="performance" type="button"><span data-icon="cpu"></span>性能</button>
+    </nav>
+
+    <div id="globalNotice" class="notice hidden" role="status"></div>
+
+    <!-- 导入 -->
+    <section class="glass panel import-panel" id="importPanel">
+      <div class="panel__head">
+        <div>
+          <div class="section-kicker">01 / INGEST</div>
+          <h2>批量导入密钥</h2>
+          <p class="muted">粘贴、拖拽、上传文件或读取本机目录。单条失败不会中断整批；原始文件不会被改动。</p>
+        </div>
+        <div class="panel__head-actions">
+          <button class="btn btn--ghost" id="demoBtn" type="button"><span data-icon="flask"></span>载入参考样本</button>
+          <button class="btn btn--ghost" id="importHelpBtn" type="button"><span data-icon="help"></span>如何导入</button>
+        </div>
+      </div>
+      <div class="import-grid">
+        <div class="dropzone" id="dropzone" tabindex="0" role="button" aria-label="拖拽文件或文件夹，或点击选择文件">
+          <div class="dropzone__halo"></div>
+          <div class="dropzone__icon"><span data-icon="upload"></span></div>
+          <div class="dropzone__title">把 keybox 文件拖到这里</div>
+          <div class="dropzone__sub">支持 XML / PEM / TXT；可多选，也可以拖入文件夹</div>
+          <div class="dropzone__actions">
+            <button class="btn btn--small" type="button" id="pickFilesBtn">选择文件</button>
+            <button class="btn btn--small btn--ghost" type="button" id="pickFolderBtn">选择文件夹</button>
+          </div>
+          <input id="fileInput" type="file" multiple accept=".xml,.pem,.txt,.key,.crt,.cer,.json,.csv" hidden>
+          <input id="folderInput" type="file" webkitdirectory directory multiple hidden>
+          <div class="dropzone__files" id="selectedFiles" aria-live="polite">尚未选择文件</div>
+          <p class="rename-source-hint">要使用“直接更改原文件”，请通过下方<strong>本机目录或文件路径</strong>导入；浏览器拖拽/上传不会提供原始路径，只能生成副本。</p>
+        </div>
+        <div class="paste-card">
+          <div class="card-label"><span data-icon="clipboard"></span> 粘贴文本 <span class="label-hint">每行一个，或空行分组；XML 可一次粘贴整个文档</span></div>
+          <textarea id="pasteArea" spellcheck="false" placeholder="粘贴 keybox XML、PEM 或普通密钥文本…"></textarea>
+          <div class="paste-meta"><span id="pasteCount">0 字符</span><span>不会上传，只在内存与本机任务目录处理</span></div>
+          <div class="field-row">
+            <label class="field">
+              <span>本机目录或文件路径 <span class="term" tabindex="0" data-tip="直接读取本机路径，适合大量文件；路径只在本机使用。">?</span></span>
+              <div class="input-action">
+                <input id="localPath" type="text" placeholder="例如 D:\Keys\batch 或 D:\Keys\keybox.xml" autocomplete="off">
+                <button class="btn btn--small btn--ghost" id="usePathBtn" type="button">加入</button>
+              </div>
+            </label>
+          </div>
+          <div class="path-chips" id="pathChips"></div>
+          <div class="import-actions">
+            <div class="config-inline">
+              <label class="switch-row"><input type="checkbox" id="deepToggle"> <span>最深模式</span><span class="term" tabindex="0" data-tip="默认只做摘要；最深模式会为每个密钥生成完整字符/字节/位级数据，较慢且更占内存。">?</span></label>
+              <label class="switch-row"><input type="checkbox" id="redactToggle" checked disabled> <span>脱敏显示</span><span class="term" tabindex="0" data-tip="私钥正文按等长星号脱敏；长度、位置、结构保持不变。">?</span></label>
+            </div>
+            <button class="btn btn--primary btn--launch" id="startBtn" type="button">
+              <span data-icon="play"></span><span>开始深度解析</span><span class="btn-spark"></span>
+            </button>
+          </div>
+          <div class="auto-plan" id="autoPlan">正在读取电脑配置，自动分配线程与批大小…</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 进度 -->
+    <section class="glass panel progress-panel hidden" id="progressPanel" aria-live="polite">
+      <div class="panel__head compact">
+        <div>
+          <div class="section-kicker">02 / ANALYZE</div>
+          <h2 id="progressTitle">正在解析</h2>
+          <p class="muted" id="progressStage">准备中…</p>
+        </div>
+        <div class="progress-actions">
+          <span class="job-id" id="jobIdLabel"></span>
+          <button class="btn btn--ghost btn--small" id="cancelBtn" type="button">取消</button>
+        </div>
+      </div>
+      <div class="liquid-progress" id="liquidProgress" style="--progress:0">
+        <div class="liquid-progress__track"><div class="liquid-progress__fill"></div><div class="liquid-progress__wave"></div></div>
+        <div class="liquid-progress__label"><strong id="progressPercent">0%</strong><span id="progressHint">等待开始</span></div>
+      </div>
+      <div class="progress-metrics">
+        <div class="metric"><span>解析线程</span><strong id="metricThreads">—</strong></div>
+        <div class="metric"><span>批大小</span><strong id="metricBatch">—</strong></div>
+        <div class="metric"><span>已处理</span><strong id="metricKeys">0 / 0</strong></div>
+        <div class="metric"><span>成功</span><strong id="metricSuccess">0</strong></div>
+        <div class="metric"><span>失败/异常</span><strong id="metricFail">0</strong></div>
+        <div class="metric"><span>吞吐</span><strong id="metricRate">—</strong></div>
+        <div class="metric"><span>预计剩余</span><strong id="metricEta">—</strong></div>
+        <div class="metric"><span>总耗时</span><strong id="metricElapsed">—</strong></div>
+      </div>
+      <div class="live-log" id="liveLog" aria-live="polite"></div>
+    </section>
+
+    <!-- 检查记录 / 清理 -->
+    <section class="glass panel record-panel" id="recordPanel">
+      <div class="record-panel__main">
+        <div class="section-kicker">02B / RECORDS</div>
+        <h2>检查记录</h2>
+        <p class="muted" id="recordStatus">暂无本次检查记录。每次检测完成后，可在这里手动清空，或打开自动清空。</p>
+        <div class="record-meta" id="recordMeta"></div>
+      </div>
+      <div class="record-panel__controls">
+        <label class="switch-row record-switch">
+          <input type="checkbox" id="autoClearToggle">
+          <span>检测完成后自动清空检查结果（默认关闭）</span>
+          <span class="term" tabindex="0" data-tip="默认关闭。开启后，检测完成会在 8 秒倒计时后清空界面中的本次记录；只清空记录，不删除原始文件、参考库、日志或已导出的报告。">?</span>
+        </label>
+        <div class="record-actions">
+          <button class="btn btn--ghost btn--small" id="cancelAutoClearBtn" type="button" hidden>取消本次自动清空</button>
+          <button class="btn btn--ghost btn--small" id="clearRecordsBtn" type="button" disabled><span data-icon="trash"></span>立即清空检查记录</button>
+        </div>
+        <div class="record-countdown hidden" id="clearCountdown" aria-live="polite"></div>
+        <p class="record-hint">仅清空界面/内存中的本次记录；<strong>不会删除</strong>原始密钥、参考文件、日志或已导出的文件。</p>
+      </div>
+    </section>
+
+    <!-- 远程数据 / 吊销 -->
+    <section class="glass panel remote-panel hidden" id="remotePanel">
+      <div class="panel__head compact">
+        <div>
+          <div class="section-kicker" id="remoteKicker">02C / REMOTE REVOCATION</div>
+          <h2 id="remoteTitle">远程数据 · 吊销状态</h2>
+          <p class="muted" id="remoteSummary">等待本次模式与解析结果。</p>
+        </div>
+        <div class="panel__head-actions">
+          <span class="pill" id="remoteSourcePill">—</span>
+          <button class="btn btn--small btn--ghost hidden" id="revocationRefreshBtn" type="button">强制刷新吊销列表</button>
+        </div>
+      </div>
+      <div class="remote-metrics" id="remoteMetrics"></div>
+      <div class="remote-note" id="remoteNote"></div>
+    </section>
+
+    <!-- 总览 -->
+    <section class="view is-active" data-view-panel="overview">
+      <div class="summary-grid" id="summaryGrid">
+        <div class="glass stat-card stat-card--hero">
+          <div class="stat-card__top"><span class="stat-label">批次总数</span><span class="stat-icon"><span data-icon="grid"></span></span></div>
+          <div class="stat-value" id="statTotal">0</div>
+          <div class="stat-foot">当前批次密钥数</div>
+          <div class="stat-ring" style="--ring:0"><span></span></div>
+        </div>
+        <div class="glass stat-card">
+          <div class="stat-card__top"><span class="stat-label">有效</span><span class="stat-icon tone-good"><span data-icon="check"></span></span></div>
+          <div class="stat-value" id="statValid">0</div>
+          <div class="stat-foot">本地校验通过</div>
+        </div>
+        <div class="glass stat-card">
+          <div class="stat-card__top"><span class="stat-label">已过期</span><span class="stat-icon tone-warn"><span data-icon="hourglass"></span></span></div>
+          <div class="stat-value" id="statExpired">0</div>
+          <div class="stat-foot">按本机日期</div>
+        </div>
+        <div class="glass stat-card">
+          <div class="stat-card__top"><span class="stat-label">已吊销</span><span class="stat-icon tone-bad"><span data-icon="alert"></span></span></div>
+          <div class="stat-value" id="statRevoked">0</div>
+          <div class="stat-foot">联网/缓存强负面</div>
+        </div>
+        <div class="glass stat-card">
+          <div class="stat-card__top"><span class="stat-label">未知/冲突</span><span class="stat-icon tone-unknown"><span data-icon="help"></span></span></div>
+          <div class="stat-value" id="statUnknown">0</div>
+          <div class="stat-foot">需人工确认</div>
+        </div>
+        <div class="glass stat-card">
+          <div class="stat-card__top"><span class="stat-label">主 / 备</span><span class="stat-icon tone-info"><span data-icon="star"></span></span></div>
+          <div class="stat-value" id="statMainBackup">0 / 0</div>
+          <div class="stat-foot">分组推荐</div>
+        </div>
+      </div>
+
+      <div class="glass panel table-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">03 / OVERVIEW</div>
+            <h2>密钥总览</h2>
+            <p class="muted">每一行都是一把密钥。点开查看 L0–L10 完整证据链；颜色不是唯一识别方式，状态同时有图标和文字。</p>
+          </div>
+          <div class="table-actions">
+            <button class="btn btn--ghost btn--small" id="refreshBtn" type="button"><span data-icon="refresh"></span>刷新</button>
+            <button class="btn btn--ghost btn--small" id="exportBtn" type="button"><span data-icon="download"></span>导出总览</button>
+          </div>
+        </div>
+        <div class="toolbar">
+          <label class="search-box">
+            <span data-icon="search"></span>
+            <input id="searchInput" type="search" placeholder="搜索编号、厂商、设备、一句话结论…" autocomplete="off">
+            <kbd>/</kbd>
+          </label>
+          <div class="filter-group">
+            <label class="select-wrap"><span class="sr-only">状态筛选</span><select id="statusFilter"><option value="">全部状态</option><option value="valid">有效</option><option value="invalid">无效</option><option value="expired">已过期</option><option value="revoked">已吊销</option><option value="not_started">未生效</option><option value="format_error">格式异常</option><option value="unknown">未知/需人工确认</option></select></label>
+            <label class="select-wrap"><span class="sr-only">厂商筛选</span><select id="vendorFilter"><option value="">全部厂商</option><option value="google">谷歌 Google</option><option value="oneplus">一加 OnePlus</option><option value="xiaomi">小米 Xiaomi</option><option value="other">其他品牌</option><option value="unknown">未知</option><option value="google-oneplus">Google / OnePlus 合并（Google One Plus 视图）</option></select></label>
+            <label class="select-wrap"><span class="sr-only">主备筛选</span><select id="roleFilter"><option value="">全部建议</option><option value="主密钥建议">主密钥建议</option><option value="备用密钥建议">备用密钥建议</option><option value="候选/需人工确认">候选/需人工确认</option><option value="不建议">不建议</option><option value="重复项">重复项</option></select></label>
+            <label class="select-wrap"><span class="sr-only">分组方式</span><select id="groupBy"><option value="none">不分组</option><option value="vendor">按厂商分组</option><option value="status">按状态分组</option><option value="role">按主备分组</option><option value="device">按设备类型分组</option></select></label>
+            <label class="select-wrap hidden" id="revocationFilterWrap"><span class="sr-only">吊销状态筛选</span><select id="revocationFilter"><option value="">全部吊销状态</option><option value="revoked">仅已吊销</option><option value="query_failed">查询失败</option><option value="cache">缓存结果</option><option value="not_revoked">未吊销</option><option value="local_no_cache">无本地缓存</option></select></label>
+          </div>
+        </div>
+        <div class="table-legend"><span id="tableLegendStatus"><strong>状态</strong>：本地静态结论，不等于线上可用</span><span><strong>完整性</strong>：结构/私钥/链/元数据检查</span><span><strong>主备</strong>：按厂商+设备类型排序</span><span><strong>置信度</strong>：对当前静态结论的把握</span></div>
+        <div class="table-wrap" id="tableWrap">
+          <table class="data-table" id="overviewTable">
+            <caption class="sr-only">密钥总览表，支持排序、筛选、搜索与分组</caption>
+            <thead>
+              <tr>
+                <th scope="col" data-sort="id">编号 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="vendor">厂商 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="status">状态 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="expiry">到期日期 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="days" title="按本地日历日期差显示；0 天表示当天；精确时刻见详情 L8">剩余/已过期 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="integrity" title="结构、私钥、证书链、元数据的静态检查；不等于线上可用">完整性 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="revocation" title="联网版：Google 官方吊销列表；本地版：只读缓存/未知；缓存可能不是最新">吊销状态 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="role" title="按厂商+设备类型分组，结合有效性、日期、完整性、参考匹配和异常排序">主备建议 <span class="sort-mark"></span></th>
+                <th scope="col" data-sort="confidence" title="对当前静态结论的把握，不是 Google 线上通过率">置信度 <span class="sort-mark"></span></th>
+                <th scope="col">异常摘要</th>
+                <th scope="col">一句话结论</th>
+              </tr>
+            </thead>
+            <tbody id="overviewBody"></tbody>
+          </table>
+          <div class="table-empty" id="tableEmpty">
+            <div class="empty-orb"><span data-icon="key"></span></div>
+            <h3>还没有解析批次</h3>
+            <p>把密钥拖进上方窗口，或载入参考样本先看看效果。</p>
+            <button class="btn btn--small" id="emptyDemoBtn" type="button">载入参考样本</button>
+          </div>
+        </div>
+        <div class="table-footer">
+          <span id="tableCount">0 条</span>
+          <div class="pager">
+            <button class="icon-btn icon-btn--small" id="prevPage" type="button" aria-label="上一页">‹</button>
+            <span id="pageLabel">1 / 1</span>
+            <button class="icon-btn icon-btn--small" id="nextPage" type="button" aria-label="下一页">›</button>
+            <label class="page-size">每页 <select id="pageSize"><option>25</option><option selected>50</option><option>100</option></select></label>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 主备建议 -->
+    <section class="view" data-view-panel="advice">
+      <div class="glass panel advice-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">04 / RECOMMENDATION</div>
+            <h2>主密钥与备用密钥</h2>
+            <p class="muted">按厂商 + 设备类型分组排序。只有 DeviceID 完全相同时才能确认是同一台设备；其余为候选池，使用前请人工确认。</p>
+          </div>
+          <span class="rule-chip">综合：有效性 · 日期 · 完整性 · 参考匹配 · 设备</span>
+        </div>
+        <div id="adviceList" class="advice-list"></div>
+      </div>
+    </section>
+
+    <!-- 分类 -->
+    <section class="view" data-view-panel="categories">
+      <div class="glass panel categories-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">05 / COLLECTIONS</div>
+            <h2>自动分类</h2>
+            <p class="muted">点击任意分类卡，回到总览并应用筛选。Google 与 OnePlus 是两个独立品牌；“Google / OnePlus 合并”只是一个筛选视图。</p>
+          </div>
+        </div>
+        <div id="categoryBoard" class="category-board"></div>
+      </div>
+    </section>
+
+    <!-- 重命名：只在整批深度分析完成后生成预览 -->
+    <section class="view" data-view-panel="rename">
+      <div class="glass panel rename-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">06 / RENAME · AFTER FULL ANALYSIS</div>
+            <h2>全批次完成后再重命名</h2>
+            <p class="muted">先完成整批深度分析与主备排序，再生成预览。预览不会改动任何文件；确认方式后才执行。</p>
+          </div>
+          <button class="btn btn--primary" id="renameBtn" type="button" disabled><span data-icon="rename"></span>生成重命名预览</button>
+        </div>
+        <div class="rename-preview" id="renamePreview">
+          <div class="rename-rule">
+            <span class="rule-example">Google One Plus_2026-12-31_主.xml</span>
+            <span class="rule-arrow">·</span>
+            <span class="rule-example">小米_2026-06-15_备.xml</span>
+            <span class="rule-arrow">·</span>
+            <span class="rule-example rule-example--muted">未知_日期未知_未定.xml</span>
+          </div>
+          <p class="muted">格式：<strong>[厂商]_[到期日期]_[主/备/候选/未定]</strong> + 原扩展名。厂商为 Google One Plus / 小米 / 其他 / 未知；日期未知写“日期未知”；重名追加 _2、_3；不覆盖已有文件。预览后可勾选部分密钥。</p>
+        </div>
+        <div class="rename-stats" id="renameStats"></div>
+        <div id="renameMapping" class="rename-mapping"></div>
+      </div>
+    </section>
+
+    <!-- 异常与日志 -->
+    <section class="view" data-view-panel="issues">
+      <div class="glass panel issues-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">07 / OBSERVABILITY</div>
+            <h2>异常、未知与日志</h2>
+            <p class="muted">单个任务失败会被隔离，不影响整批。未知项如实显示，不用“看起来正常”掩盖。</p>
+          </div>
+          <span class="rule-chip" id="issueCount">0 个需关注项</span>
+        </div>
+        <div class="issue-grid">
+          <div class="issue-column">
+            <h3>异常清单</h3>
+            <div id="issueList" class="issue-list"></div>
+          </div>
+          <div class="issue-column">
+            <h3>参考库告警</h3>
+            <div id="referenceWarnings" class="issue-list"></div>
+          </div>
+          <div class="issue-column issue-column--wide">
+            <h3>运行日志 <span class="muted small">（不含密钥正文）</span></h3>
+            <div class="log-terminal" id="logTerminal"><span class="muted">等待任务…</span></div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 参考库 -->
+    <section class="view" data-view-panel="reference">
+      <div class="glass panel reference-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">08 / REFERENCE</div>
+            <h2>有效 / 无效参考库</h2>
+            <p class="muted">启动时只解析一次，建立只读索引供所有线程共享；参考文件不会被上传或修改。</p>
+          </div>
+          <span class="rule-chip" id="referenceHash">索引读取中…</span>
+        </div>
+        <div id="referenceOverview" class="reference-overview"></div>
+        <div id="referenceSamples" class="reference-samples"></div>
+      </div>
+    </section>
+
+    <!-- 性能 -->
+    <section class="view" data-view-panel="performance">
+      <div class="glass panel performance-panel">
+        <div class="panel__head">
+          <div>
+            <div class="section-kicker">09 / PERFORMANCE</div>
+            <h2>自适应并发与基准</h2>
+            <p class="muted">启动时检测逻辑/物理核心、可用内存、CPU 负载与任务规模；默认保守，可手动覆盖。</p>
+          </div>
+          <button class="btn btn--primary" id="benchmarkBtn" type="button"><span data-icon="pulse"></span>运行性能基准</button>
+        </div>
+        <div id="performanceProfile" class="performance-profile"></div>
+        <div id="benchmarkResult" class="benchmark-result"></div>
+        <div class="settings-inline">
+          <h3>手动覆盖</h3>
+          <p class="muted">留空 = 自动。手动线程数过高可能让低配电脑变慢；UI 动效与解析线程始终分离。</p>
+          <div class="advanced-grid">
+            <label class="field"><span>解析线程</span><input id="cfgWorkers" type="number" min="1" max="64" placeholder="自动"></label>
+            <label class="field"><span>批大小</span><input id="cfgBatch" type="number" min="1" max="2048" placeholder="自动"></label>
+            <label class="field"><span>单分片超时（秒）</span><input id="cfgTimeout" type="number" min="3" max="600" placeholder="自动"></label>
+            <label class="field"><span>重试次数</span><input id="cfgRetries" type="number" min="0" max="5" placeholder="自动"></label>
+            <label class="field"><span>解析深度</span><select id="cfgMode"><option value="summary">摘要（推荐）</option><option value="deep">最深模式</option></select></label>
+          </div>
+          <button class="btn btn--small btn--ghost" id="applyConfigBtn" type="button">保存到本地设置</button>
+        </div>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <div id="footerNote"><strong>KeyLens</strong> · 本地静态鉴定。不提供密钥生成、签名、联网验证或绕过功能。</div>
+      <div class="footer__meta"><span id="footerVersion">v1.0</span><span>·</span><span>仅分析你有权持有的文件</span><span>·</span><span>日期以本机时钟为准</span></div>
+    </footer>
+  </main>
+
+  <!-- 解析详情抽屉 -->
+  <!-- 重命名方式选择：未选择方式不得执行 -->
+  <div class="modal-root" id="renameRoot" aria-hidden="true">
+    <div class="modal-backdrop" id="renameBackdrop"></div>
+    <section class="modal-card modal-card--wide rename-modal glass-strong" role="dialog" aria-modal="true" aria-labelledby="renameDialogTitle">
+      <div class="modal-head">
+        <div><div class="section-kicker">RENAME / EXPLICIT CHOICE</div><h2 id="renameDialogTitle">选择重命名方式</h2></div>
+        <button class="icon-btn" id="renameCloseBtn" type="button" aria-label="关闭重命名对话框">✕</button>
+      </div>
+      <div class="rename-warning"><span data-icon="alert"></span><strong>未选择方式或关闭对话框时，不会改名、不会复制，也不会创建输出目录。</strong></div>
+      <div class="rename-dialog-stats" id="renameDialogStats"></div>
+      <div class="rename-mode-grid" role="radiogroup" aria-label="重命名方式">
+        <label class="rename-mode-card" id="renameModeCopyCard">
+          <input type="radio" name="renameMode" value="copy">
+          <span class="rename-mode-icon" data-icon="copy"></span>
+          <span><strong>复制副本后重命名</strong><small>原文件保持不变；副本写到指定目录，可拆分多 keybox 文件，最安全。</small></span>
+        </label>
+        <label class="rename-mode-card rename-mode-card--danger" id="renameModeInplaceCard">
+          <input type="radio" name="renameMode" value="inplace">
+          <span class="rename-mode-icon" data-icon="alert"></span>
+          <span><strong>直接更改原文件</strong><small>会修改原始文件名，不改变文件内容；无法处理多 keybox 同文件和上传输入。执行前需二次确认。</small></span>
+        </label>
+      </div>
+      <div class="rename-mode-hint" id="renameModeHint"></div>
+      <div class="rename-copy-dir hidden" id="renameCopyDirWrap">
+        <label for="renameCopyDir"><strong>副本输出目录</strong><span class="muted">默认“重命名输出/任务ID”；也可填写本机绝对路径。</span></label>
+        <input id="renameCopyDir" type="text" spellcheck="false">
+      </div>
+      <div class="rename-dialog-toolbar">
+        <label class="rename-search"><span class="sr-only">搜索预览</span><input id="renameSearch" type="search" placeholder="搜索编号、厂商、文件、角色…"></label>
+        <select id="renameRoleFilter" aria-label="筛选主备角色"><option value="">全部角色</option><option value="主">主</option><option value="备">备</option><option value="候选">候选</option><option value="未定">未定</option></select>
+        <label class="switch-row"><input type="checkbox" id="renameSelectAll" checked><span>全选可执行项</span></label>
+        <button class="btn btn--small btn--ghost" id="renameShowAllBtn" type="button">查看全部</button>
+      </div>
+      <div class="rename-table-wrap">
+        <table class="mapping-table rename-table">
+          <thead><tr><th style="width:34px"><span class="sr-only">选择</span></th><th>原文件</th><th>新名称</th><th>角色</th><th>状态</th></tr></thead>
+          <tbody id="renameDialogRows"></tbody>
+        </table>
+        <div class="rename-preview-foot" id="renamePreviewFoot"></div>
+      </div>
+      <div class="rename-progress hidden" id="renameProgress">
+        <div class="rename-progress__label"><span id="renameProgressText">准备执行…</span><strong id="renameProgressPct">0%</strong></div>
+        <div class="progress-track"><div class="progress-fill" id="renameProgressBar" style="width:0%"></div></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" id="renameCancelBtn" type="button">取消，不改动文件</button>
+        <button class="btn btn--primary" id="renameExecuteBtn" type="button" disabled>执行重命名</button>
+      </div>
+    </section>
+  </div>
+
+  <div class="modal-root" id="detailRoot" aria-hidden="true">
+    <div class="modal-backdrop" data-close="detail"></div>
+    <section class="detail-sheet glass-strong" role="dialog" aria-modal="true" aria-labelledby="detailTitle">
+      <div class="detail-head">
+        <div class="detail-head__main">
+          <div class="detail-eyebrow" id="detailEyebrow">KEY DETAIL</div>
+          <h2 id="detailTitle">密钥详情</h2>
+          <div class="detail-meta" id="detailMeta"></div>
+          <p class="detail-oneline" id="detailOneLine"></p>
+        </div>
+        <div class="detail-head__actions">
+          <button class="icon-btn" id="detailExpandBtn" type="button" aria-label="展开/收起全部层级" title="展开全部"><span data-icon="expand"></span></button>
+          <button class="icon-btn" id="detailExportBtn" type="button" aria-label="导出本密钥报告" title="导出报告"><span data-icon="download"></span></button>
+          <button class="icon-btn" id="detailCloseBtn" type="button" aria-label="关闭详情" title="关闭">✕</button>
+        </div>
+      </div>
+      <div class="detail-body">
+        <aside class="layer-rail" id="layerRail" aria-label="解析层级导航"></aside>
+        <div class="layer-stack" id="layerStack">
+          <div class="detail-skeleton"><div></div><div></div><div></div></div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <!-- 设置 -->
+  <div class="modal-root" id="settingsRoot" aria-hidden="true">
+    <div class="modal-backdrop" data-close="settings"></div>
+    <section class="modal-card glass-strong" role="dialog" aria-modal="true" aria-labelledby="settingsTitle">
+      <div class="modal-head"><div><div class="section-kicker">PREFERENCES</div><h2 id="settingsTitle">外观与性能</h2></div><button class="icon-btn" data-close="settings" aria-label="关闭">✕</button></div>
+      <div class="settings-list">
+        <div class="setting-row"><div><strong>主题</strong><p>深色/浅色/跟随系统。关键信息不依赖颜色。</p></div><select id="setTheme"><option value="dark">深色</option><option value="light">浅色</option><option value="auto">跟随系统</option></select></div>
+        <div class="setting-row"><div><strong>字号</strong><p>整体界面字号，不影响解析结果。</p></div><select id="setFont"><option value="0.92">紧凑</option><option value="1" selected>标准</option><option value="1.08">舒适</option><option value="1.16">大字号</option></select></div>
+        <div class="setting-row"><div><strong>动效</strong><p>完整/减弱/关闭。始终尊重系统“减少动态效果”。</p></div><select id="setMotion"><option value="full">完整</option><option value="reduced">减弱</option><option value="off">关闭</option></select></div>
+        <div class="setting-row"><div><strong>性能模式</strong><p>低配电脑自动降低模糊、阴影与动画帧率。</p></div><select id="setPerf"><option value="auto">自动（推荐）</option><option value="beauty">精美</option><option value="balanced">平衡</option><option value="performance">性能</option></select></div>
+        <div class="setting-row"><div><strong>脱敏</strong><p>私钥正文始终按等长星号显示；原始文件保留在本地。</p></div><span class="pill pill--good">已启用</span></div>
+        <div class="setting-row"><div><strong>检查记录</strong><p>检测完成后自动清空本次界面记录；默认关闭。不删除文件。</p></div><label class="switch-row"><input type="checkbox" id="setAutoClear"><span id="setAutoClearLabel">关闭</span></label></div>
+        <div class="setting-row"><div><strong>减少动画偏好</strong><p>浏览器检测到系统减少动态效果时自动降低。</p></div><span id="reducedMotionState" class="pill">检测中</span></div>
+      </div>
+      <div class="modal-actions"><button class="btn btn--ghost" id="settingsReset" type="button">恢复默认</button><button class="btn btn--primary" data-close="settings" type="button">完成</button></div>
+    </section>
+  </div>
+
+  <!-- 帮助 -->
+  <div class="modal-root" id="helpRoot" aria-hidden="true">
+    <div class="modal-backdrop" data-close="help"></div>
+    <section class="modal-card modal-card--wide glass-strong" role="dialog" aria-modal="true" aria-labelledby="helpTitle">
+      <div class="modal-head"><div><div class="section-kicker">FIELD GUIDE</div><h2 id="helpTitle">小白也能看懂的说明</h2></div><button class="icon-btn" data-close="help" aria-label="关闭">✕</button></div>
+      <div class="help-content">
+        <div class="help-block">
+          <h3>一句话结论怎么看</h3>
+          <p>先看总览的“状态”和“一句话结论”，再看“使用判断”。有效不等于线上一定可用：本工具不联网，无法核验 Google 侧吊销或设备实测。</p>
+        </div>
+        <div class="help-block">
+          <h3>到期日规则</h3>
+          <p id="helpExpiryRule">以叶证书 notAfter 的精确时刻换算成本地时间为准：本地当前时间 ≤ notAfter 时有效（含相等瞬间），超过即过期；到期日当天并非整天有效。剩余/过期天数按本地日历日期差显示，0 天表示当天，并另附精确剩余或已过时长。</p>
+        </div>
+        <div class="help-block">
+          <h3>厂商：Google One Plus 是什么意思？</h3>
+          <p>参考库里的设备厂商来自扩展字段 3。工具严格区分 <strong>Google</strong>、<strong>OnePlus</strong>、<strong>Xiaomi</strong> 与其他品牌；界面提供“Google / OnePlus”合并筛选视图，但不把两个品牌合并判断。证书签发者 Google LLC 只是 CA，不是设备厂商。</p>
+        </div>
+        <div class="help-block">
+          <h3>L0–L10 层级</h3>
+          <div class="term-grid" id="layerGlossary"></div>
+        </div>
+        <div class="help-block">
+          <h3>参考库与隐私</h3>
+          <p>有效/无效参考在启动时读取一次，建立只读索引；文件缺失、损坏或样本不足时会降级并明确提示。工具不联网、不调用外部服务、不生成或使用密钥签名。所有结果、日志、副本都保存在本机目录。</p>
+        </div>
+        <div class="help-block">
+          <h3>检查记录与自动清空</h3>
+          <p>默认<strong>关闭</strong>。打开“检测完成后自动清空检查结果”后，检测完成会在 8 秒倒计时后清空界面中的本次记录；详情或弹窗打开时会暂停倒计时。也可随时点“立即清空检查记录”。</p>
+          <p>清空只移除内存/界面里的本次记录，<strong>不会删除</strong>原始密钥、参考文件、日志、已导出的报告或重命名副本。</p>
+        </div>
+        <div class="help-block">
+          <h3>全批次重命名</h3>
+          <p>只有整批深度分析和主备排序完成后才能重命名。先看预览，再明确选择“复制副本”或“直接更改原文件”；不选择、关闭对话框都不会执行。原地模式有二次确认和备份清单，副本模式原文件不变。</p>
+        </div>
+        <div class="help-block">
+          <h3>常见限制</h3>
+          <ul>
+            <li>APPROVED/NOT_APPROVED 与厂商字段 3/5 不是 AOSP 公开 CDDL 字段，工具标注“需人工确认”，不会编造官方含义。</li>
+            <li>字段 7 是系统安全补丁级别，不是到期日期。</li>
+            <li>重复密钥、同名不同内容、无法识别日期或厂商的密钥会单独标记。</li>
+            <li>最深层级为只读解析；联网版仅额外查询 Google 官方吊销列表，不提供密钥生成、设备刷写或绕过功能。</li>
+            <li>单文件 exe 首次启动需要解压内置运行时，可能比后续启动慢几秒，属正常现象。</li>
+          </ul>
+        </div>
+      </div>
+      <div class="modal-actions"><button class="btn btn--primary" data-close="help" type="button">知道了</button></div>
+    </section>
+  </div>
+
+  <!-- 导出弹层 -->
+  <div class="modal-root" id="exportRoot" aria-hidden="true">
+    <div class="modal-backdrop" data-close="export"></div>
+    <section class="modal-card glass-strong" role="dialog" aria-modal="true" aria-labelledby="exportTitle">
+      <div class="modal-head"><div><div class="section-kicker">EXPORT</div><h2 id="exportTitle">导出报告</h2></div><button class="icon-btn" data-close="export" aria-label="关闭">✕</button></div>
+      <p class="muted" id="exportHint">选择格式；报告默认不包含私钥标量。</p>
+      <div class="export-grid" id="exportOptions">
+        <button class="export-option" data-format="csv"><span data-icon="table"></span><strong>CSV 总览</strong><small>中文表头，适合 Excel</small></button>
+        <button class="export-option" data-format="json"><strong>JSON</strong><span data-icon="code"></span><small>完整结构化结果</small></button>
+        <button class="export-option" data-format="md"><strong>Markdown</strong><span data-icon="file"></span><small>可读报告</small></button>
+        <button class="export-option" data-format="txt"><strong>文本</strong><span data-icon="file"></span><small>纯文本摘要</small></button>
+      </div>
+      <div id="exportResult" class="export-result"></div>
+    </section>
+  </div>
+
+  <div class="toast-stack" id="toastStack" aria-live="assertive"></div>
+  <div class="confetti-layer" id="confettiLayer" aria-hidden="true"></div>
+  <script src="/assets/app.js"></script>
+</body>
+</html>
