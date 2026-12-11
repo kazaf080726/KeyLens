@@ -34,7 +34,7 @@
     "description": "面向 Android keybox 的本地严格校验与 Google 官方吊销检测工具，支持 L0–L10 证据链、证书链/私钥/根类型/逐证书有效期分析、主备排序与联网深度字段。",
     "applicationCategory": "SecurityApplication",
     "operatingSystem": "Windows 10, Windows 11",
-    "softwareVersion": "1.0.0",
+    "softwareVersion": "1.1.0",
     "datePublished": "2026-12-11",
     "downloadUrl": "https://kazaf080726.github.io/KeyLens/downloads/KeyLens-windows-x64-public.zip",
     "installUrl": "https://kazaf080726.github.io/KeyLens/downloads/KeyLens-portable-public.exe",
@@ -97,7 +97,7 @@
             <a class="btn btn--ghost" href="#modes">先看本地 / 联网差异</a>
           </div>
           <div class="hero__meta">
-            <span><b>v1.0.0</b> · 2026-12-11</span>
+            <span><b>v1.1.0</b> · 2026-12-11</span>
             <span class="dot-sep"></span>
             <span>Python 3.15 / PyInstaller 6.22</span>
             <span class="dot-sep"></span>
@@ -134,7 +134,7 @@
       <div class="wrap hero__strip">
         <div><b>自备</b><span>参考库（公开版不内置）</span></div>
         <div><b>L0–L10</b><span>逐层证据链</span></div>
-        <div><b>28</b><span>自动化测试</span></div>
+        <div><b>31</b><span>自动化测试</span></div>
         <div><b>0</b><span>本地版远程请求</span></div>
         <div><b>1</b><span>官方吊销端点</span></div>
       </div>
@@ -228,8 +228,8 @@
 
           <article class="bento-card reveal">
             <div class="bento-head"><span class="card-icon"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h11l3 3v13H5z"/><path d="M8 11h8M8 15h6"/></svg></span><span class="tag">EXPORT</span></div>
-            <h3>报告与可复现映射</h3>
-            <p>CSV / Markdown / TXT / JSON，单密钥详细报告与非破坏式重命名映射；模式、吊销来源和缓存时间都写入导出。</p>
+            <h3>报告与重命名映射</h3>
+            <p>CSV / Markdown / TXT / JSON；全批次分析结束后生成重命名预览，必须明确选择「原地 / 副本」，支持部分勾选、重名序号与映射表导出；模式、吊销来源和缓存时间都写入导出。</p>
           </article>
 
           <article class="bento-card bento-card--accent reveal">
@@ -369,15 +369,15 @@ CACHE   → 12h, local only</code></pre>
             <h2>拿到 exe，开始拆。</h2>
             <p>公开版 exe 方便直接运行；长期使用推荐 <b>onedir 压缩包</b>，启动更快。公开版<strong>不内置参考库</strong>，请把自己的“有效密钥参考 / 无效密钥参考”放到 exe 同级目录。</p>
             <div class="download-facts">
-              <span>v1.0.0</span><span>2026-12-11</span><span>Windows 10 / 11 · x64</span><span>无需安装 Python</span>
+              <span>v1.1.0</span><span>2026-12-11</span><span>Windows 10 / 11 · x64</span><span>无需安装 Python</span>
             </div>
             <div class="download-actions">
               <a class="btn btn--primary" href="downloads/KeyLens-portable-public.exe" download>
                 直接下载 exe
-                <span class="btn__meta">10.90 MiB · 单文件</span>
+                <span class="btn__meta">10.92 MiB · 单文件</span>
                 <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v11m0 0 4-4m-4 4-4-4M5 20h14"/></svg>
               </a>
-              <a class="btn btn--ghost" href="downloads/KeyLens-windows-x64-public.zip" download>推荐压缩包 · 启动更快（11.09 MiB）</a>
+              <a class="btn btn--ghost" href="downloads/KeyLens-windows-x64-public.zip" download>推荐压缩包 · 启动更快（11.12 MiB）</a>
             </div>
             <p class="tiny-note"><strong>公开版不含任何参考样本</strong>（避免公开真实 keybox 私钥）。首次使用请自备参考目录；证书/私钥/日期/吊销等核心检查仍可运行。<br>未签名构建。SmartScreen 可能提示“未知发布者”；请核对下方 SHA-256，或按 <a href="#build">可复现构建</a> 自行打包。</p>
           </div>
@@ -386,17 +386,17 @@ CACHE   → 12h, local only</code></pre>
             <div class="download-card__top"><span>RELEASE / WINDOWS X64</span><span class="pill">STABLE</span></div>
             <dl class="file-list">
               <div><dt>压缩包</dt><dd>KeyLens-windows-x64-public.zip</dd></div>
-              <div><dt>大小</dt><dd>11.09 MiB</dd></div>
+              <div><dt>大小</dt><dd>11.12 MiB</dd></div>
               <div><dt>更新</dt><dd>2026-12-11</dd></div>
-              <div><dt>单文件</dt><dd>KeyLens-portable-public.exe · 10.90 MiB</dd></div>
+              <div><dt>单文件</dt><dd>KeyLens-portable-public.exe · 10.92 MiB</dd></div>
             </dl>
             <div class="sha-block">
-              <div class="sha-block__head"><span>SHA-256 · 单文件 exe</span><button class="copy-btn" type="button" data-copy="676ce8958436f055aefdc4a535ea7a85f4d598328501a0655b13033839732a5a">复制</button></div>
-              <code class="sha">676ce8958436f055aefdc4a535ea7a85f4d598328501a0655b13033839732a5a</code>
+              <div class="sha-block__head"><span>SHA-256 · 单文件 exe</span><button class="copy-btn" type="button" data-copy="c823a8088a7769a90279d3c1d688563cd8caf8a9119016e1798dbf938b30a4db">复制</button></div>
+              <code class="sha">c823a8088a7769a90279d3c1d688563cd8caf8a9119016e1798dbf938b30a4db</code>
             </div>
             <div class="sha-block sha-block--zip">
-              <div class="sha-block__head"><span>SHA-256 · 推荐压缩包</span><button class="copy-btn" type="button" data-copy="994d1a72b4bf0e3f7afa02d80177ba1564db97e3942fffa8cac0294654d4749c">复制</button></div>
-              <code class="sha">994d1a72b4bf0e3f7afa02d80177ba1564db97e3942fffa8cac0294654d4749c</code>
+              <div class="sha-block__head"><span>SHA-256 · 推荐压缩包</span><button class="copy-btn" type="button" data-copy="b0065f0df6ce89e6aa02b403a966fbb1b2de4392b39db595e8034d44386a9a73">复制</button></div>
+              <code class="sha">b0065f0df6ce89e6aa02b403a966fbb1b2de4392b39db595e8034d44386a9a73</code>
             </div>
             <div class="download-card__foot">
               <span>只从本页下载。</span>
