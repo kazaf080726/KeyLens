@@ -58,10 +58,12 @@ ROLE_LABELS = {
 
 
 def vendor_label(result: Dict[str, Any]) -> str:
-    """Filename vendor group required by the product spec."""
+    """Actual vendor for a filename; Google and OnePlus stay separate."""
     category = ((result.get("vendor") or {}).get("category") or "unknown").lower()
-    if category in ("google", "oneplus"):
-        return "Google One Plus"
+    if category == "google":
+        return "Google"
+    if category == "oneplus":
+        return "OnePlus"
     if category == "xiaomi":
         return "小米"
     if category == "other":

@@ -377,7 +377,7 @@
           </label>
           <div class="filter-group">
             <label class="select-wrap"><span class="sr-only">状态筛选</span><select id="statusFilter"><option value="">全部状态</option><option value="valid">有效</option><option value="invalid">无效</option><option value="expired">已过期</option><option value="revoked">已吊销</option><option value="not_started">未生效</option><option value="format_error">格式异常</option><option value="unknown">未知/需人工确认</option></select></label>
-            <label class="select-wrap"><span class="sr-only">厂商筛选</span><select id="vendorFilter"><option value="">全部厂商</option><option value="google">谷歌 Google</option><option value="oneplus">一加 OnePlus</option><option value="xiaomi">小米 Xiaomi</option><option value="other">其他品牌</option><option value="unknown">未知</option><option value="google-oneplus">Google / OnePlus 合并（Google One Plus 视图）</option></select></label>
+            <label class="select-wrap"><span class="sr-only">厂商筛选</span><select id="vendorFilter"><option value="">全部厂商</option><option value="google">谷歌 Google</option><option value="oneplus">一加 OnePlus</option><option value="xiaomi">小米 Xiaomi</option><option value="other">其他品牌</option><option value="unknown">未知</option><option value="google-oneplus">Google / OnePlus 合并筛选（仅查看）</option></select></label>
             <label class="select-wrap"><span class="sr-only">主备筛选</span><select id="roleFilter"><option value="">全部建议</option><option value="主密钥建议">主密钥建议</option><option value="备用密钥建议">备用密钥建议</option><option value="候选/需人工确认">候选/需人工确认</option><option value="不建议">不建议</option><option value="重复项">重复项</option></select></label>
             <label class="select-wrap"><span class="sr-only">分组方式</span><select id="groupBy"><option value="none">不分组</option><option value="vendor">按厂商分组</option><option value="status">按状态分组</option><option value="role">按主备分组</option><option value="device">按设备类型分组</option></select></label>
             <label class="select-wrap hidden" id="revocationFilterWrap"><span class="sr-only">吊销状态筛选</span><select id="revocationFilter"><option value="">全部吊销状态</option><option value="revoked">仅已吊销</option><option value="query_failed">查询失败</option><option value="cache">缓存结果</option><option value="not_revoked">未吊销</option><option value="local_no_cache">无本地缓存</option></select></label>
@@ -465,13 +465,15 @@
         </div>
         <div class="rename-preview" id="renamePreview">
           <div class="rename-rule">
-            <span class="rule-example">Google One Plus_2026-12-31_主.xml</span>
+            <span class="rule-example">Google_2026-12-31_主.xml</span>
+            <span class="rule-arrow">·</span>
+            <span class="rule-example">OnePlus_2026-11-20_备.xml</span>
             <span class="rule-arrow">·</span>
             <span class="rule-example">小米_2026-06-15_备.xml</span>
             <span class="rule-arrow">·</span>
             <span class="rule-example rule-example--muted">未知_日期未知_未定.xml</span>
           </div>
-          <p class="muted">格式：<strong>[厂商]_[到期日期]_[主/备/候选/未定]</strong> + 原扩展名。厂商为 Google One Plus / 小米 / 其他 / 未知；日期未知写“日期未知”；重名追加 _2、_3；不覆盖已有文件。预览后可勾选部分密钥。</p>
+          <p class="muted">格式：<strong>[厂商]_[到期日期]_[主/备/候选/未定]</strong> + 原扩展名。厂商为 Google / OnePlus / 小米 / 其他 / 未知；Google 与 OnePlus 不合并；日期未知写“日期未知”；重名追加 _2、_3；不覆盖已有文件。预览后可勾选部分密钥。</p>
         </div>
         <div class="rename-stats" id="renameStats"></div>
         <div id="renameMapping" class="rename-mapping"></div>
@@ -666,8 +668,8 @@
           <p id="helpExpiryRule">以叶证书 notAfter 的精确时刻换算成本地时间为准：本地当前时间 ≤ notAfter 时有效（含相等瞬间），超过即过期；到期日当天并非整天有效。剩余/过期天数按本地日历日期差显示，0 天表示当天，并另附精确剩余或已过时长。</p>
         </div>
         <div class="help-block">
-          <h3>厂商：Google One Plus 是什么意思？</h3>
-          <p>参考库里的设备厂商来自扩展字段 3。工具严格区分 <strong>Google</strong>、<strong>OnePlus</strong>、<strong>Xiaomi</strong> 与其他品牌；界面提供“Google / OnePlus”合并筛选视图，但不把两个品牌合并判断。证书签发者 Google LLC 只是 CA，不是设备厂商。</p>
+          <h3>厂商：Google、OnePlus 和小米怎么区分？</h3>
+          <p>参考库里的设备厂商来自扩展字段 3。工具严格区分 <strong>Google</strong>、<strong>OnePlus</strong>、<strong>Xiaomi</strong> 与其他品牌；重命名文件名也按实际厂商分开：<code>Google_日期_主.xml</code>、<code>OnePlus_日期_备.xml</code>。界面仍保留“Google / OnePlus 合并筛选视图”，它只是查看筛选，不合并判断，也不影响重命名。证书签发者 Google LLC 只是 CA，不是设备厂商。</p>
         </div>
         <div class="help-block">
           <h3>L0–L10 层级</h3>

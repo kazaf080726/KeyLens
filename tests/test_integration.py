@@ -84,7 +84,10 @@ class IntegrationTests(unittest.TestCase):
         vendors = {r["vendor"]["category"] for r in self.job.results}
         self.assertTrue({"xiaomi", "oneplus"}.issubset(vendors))
         statuses = {r["status"]["key"] for r in self.job.results}
-        self.assertTrue({"valid", "invalid", "format_error"}.issubset(statuses))
+        self.assertTrue({"valid", "format_error"}.issubset(statuses))
+        # The bundled invalid reference sample has aged past its certificate
+        # expiry; depending on the local date it is reported as invalid or expired.
+        self.assertTrue(statuses & {"invalid", "expired"})
         oneplus = next(r for r in self.job.results if r["vendor"]["category"] == "oneplus")
         self.assertEqual(oneplus["vendor"]["display"], "一加 OnePlus")
 
@@ -108,7 +111,7 @@ class IntegrationTests(unittest.TestCase):
         self.assertEqual(len(mapping["rows"]), len(self.job.results))
         names = [r["new_name"] for r in mapping["rows"]]
         self.assertTrue(any(n.startswith("小米_") for n in names))
-        self.assertTrue(any(n.startswith("Google One Plus_") for n in names))
+        self.assertTrue(any(n.startswith("OnePlus_") for n in names))
         self.assertTrue(any("日期未知_未定" in n or "日期未知" in n for n in names))
         self.assertTrue(any(re.search(r"_\d+\.xml$", n) for n in names))
         for p in self.tmpdir.iterdir():

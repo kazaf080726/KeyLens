@@ -197,6 +197,7 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 
 - 严格区分 Google、OnePlus、Xiaomi；
 - 在筛选器中提供 **“Google / OnePlus 合并视图”**，只用于把两个品牌放一起查看；
+- 重命名文件名按实际厂商分开：`Google_...xml` 与 `OnePlus_...xml`，不合并；
 - **不会**把 Google One 套餐资格、OnePlus 设备或 Google 账号状态混为一谈；
 - 不声称能从 keybox 中看出“Google One Plus 订阅资格”——该信息无法离线确认。
 
@@ -317,8 +318,8 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 ### 重命名（全批次完成后）
 - **时序硬性**：批量导入 → 逐密钥深度解析 → 全批次主备分组 → 预览 → 用户选择方式 → 执行；导入/解析中不改名。
 - 格式：`[厂商]_[到期日期]_[主/备/候选/未定]` + 原扩展名，例如
-  `Google One Plus_2026-12-31_主.xml`、`小米_2026-06-15_备.xml`、`未知_日期未知_未定.xml`；
-- 厂商标签：Google One Plus / 小米 / 其他 / 未知；日期统一 `YYYY-MM-DD`；
+  `Google_2026-12-31_主.xml`、`OnePlus_2026-11-20_备.xml`、`小米_2026-06-15_备.xml`、`未知_日期未知_未定.xml`；
+- 厂商标签：Google / OnePlus / 小米 / 其他 / 未知；Google 与 OnePlus 的文件名不合并；日期统一 `YYYY-MM-DD`；
 - 预览不创建目录、不复制、不改名；显示总数、重名数、未知日期/厂商数、未定项；
 - 必须显式选择 **复制副本** 或 **直接更改原文件**；关闭/未选择不会执行；
 - 原地模式需二次确认并生成轻量备份清单；上传/粘贴输入和单文件多 keybox 标为“未定”，不强行拆原地；
@@ -567,12 +568,12 @@ Desktop/KeyLens 完整版（含参考库，勿外发）/KeyLens-完整版.exe
 
 ### 16.4 发布校验
 
-当前构建（v1.1.1）：
+当前构建（v1.1.2）：
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `KeyLens-windows-x64-public.zip` | 11.12 MiB | `e0bd85ad70bb18933d5fb1f384b924b2b8b69d4bff4c8ea47edde82642156c83` |
-| `KeyLens-portable-public.exe` | 10.92 MiB | `8f086af08fb4d7ac063a28a26c12431532da541f7d23eae8dcbd9378b11f2ae2` |
+| `KeyLens-windows-x64-public.zip` | 11.12 MiB | `2a5ffa5eda29cc2059c3824ac13af0ef5f49754480bd03636127aee4b3b2b139` |
+| `KeyLens-portable-public.exe` | 10.92 MiB | `4b78efa4ebde4da739bb1e6560c0e1d2f52d98d2d3dd1154bd2d5d9bdccaa2b2` |
 
 已验证：GUI 子系统（无控制台）、首次启动模式门、428 强制门、本地版任务、联网版
 官方吊销查询与缓存写入、外部参考优先、内置参考回退、多线程批量、无自我复制进程。

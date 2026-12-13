@@ -219,7 +219,8 @@ def _cert_ca_flag(cert: CertificateInfo) -> Optional[bool]:
 
 def build_integrity(doc: ParsedDoc, chain: ChainAnalysis,
                     ref_index: Optional[ReferenceIndex],
-                    root_info: Optional[Dict[str, Any]] = None) -> Dict[str, Any]:
+                    root_info: Optional[Dict[str, Any]] = None,
+                    now: Optional[datetime] = None) -> Dict[str, Any]:
     checks: List[Dict[str, Any]] = []
 
     def add(key: str, name: str, category: str, result: str, observed: str,
@@ -331,7 +332,7 @@ def build_integrity(doc: ParsedDoc, chain: ChainAnalysis,
         f"{count} 张；根类型 {cat or 'Unknown'}",
         expected_layout, "按内置根类型比较链长度与根自签名", "high" if layout_ok is False else "normal")
     if doc.certs:
-        now_local = dates.now_local()
+        now_local = (now or dates.now_local()).astimezone()
         bad = [i for i, c in enumerate(doc.certs)
                if not (c.not_before_utc <= now_local <= c.not_after_utc)]
         add("cert_dates", "逐证书当前有效期", "metadata",
@@ -358,7 +359,7 @@ def build_integrity(doc: ParsedDoc, chain: ChainAnalysis,
         "X.509 Validity 解析")
     if doc.leaf:
         all_chain_times_ok = all(
-            c.not_before_utc <= dates.now_local() <= c.not_after_utc for c in doc.certs
+            c.not_before_utc <= now_local <= c.not_after_utc for c in doc.certs
         )
         add("chain_time", "整条链证书时间", "metadata",
             "pass" if all_chain_times_ok else "fail",
@@ -962,7 +963,7 @@ def analyze_document(doc: ParsedDoc, ref_index: Optional[ReferenceIndex],
     device_type = device_type_of(doc)
     approval = approval_of(doc)
     root_info = identify_root(doc.certs[-1] if doc.certs else None)
-    integrity = build_integrity(doc, chain, ref_index, root_info)
+    integrity = build_integrity(doc, chain, ref_index, root_info, now=current)
     date_info = build_date_candidates(doc, current)
     mode = "online" if mode == "online" else "local"
     if revocation_context is None:

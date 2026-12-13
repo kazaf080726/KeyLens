@@ -15,7 +15,7 @@ if str(ROOT) not in __import__("sys").path:
 
 from keylens.jobs import JobManager
 from keylens.refs import ReferenceIndex
-from keylens.rename_ops import build_preview, execute_rename
+from keylens.rename_ops import build_preview, execute_rename, vendor_label
 
 
 def wait_job(job, timeout=30):
@@ -56,7 +56,7 @@ class RenameTests(unittest.TestCase):
             out = Path(out_td) / "copies"
             preview = build_preview(job, mode="copy", copy_dir=str(out))
             self.assertFalse(out.exists(), "preview must not create the output directory")
-            self.assertTrue(all(n.startswith(("小米_", "Google One Plus_", "其他_", "未知_"))
+            self.assertTrue(all(n.startswith(("小米_", "Google_", "OnePlus_", "其他_", "未知_"))
                                 for n in [r["new_name"] for r in preview["rows"]]))
             self.assertTrue(all(r["new_name"].endswith(".xml") for r in preview["rows"]))
             mapping = execute_rename(job, preview)
@@ -92,6 +92,13 @@ class RenameTests(unittest.TestCase):
             after = {p.name: hashlib.sha256(p.read_bytes()).hexdigest() for p in d.iterdir()}
             self.assertNotEqual(set(before), set(after))
             self.assertEqual(sorted(before.values()), sorted(after.values()))
+
+    def test_google_and_oneplus_names_are_separate(self):
+        self.assertEqual(vendor_label({"vendor": {"category": "google"}}), "Google")
+        self.assertEqual(vendor_label({"vendor": {"category": "oneplus"}}), "OnePlus")
+        self.assertEqual(vendor_label({"vendor": {"category": "xiaomi"}}), "小米")
+        self.assertNotEqual(vendor_label({"vendor": {"category": "google"}}),
+                            vendor_label({"vendor": {"category": "oneplus"}}))
 
     def test_upload_batch_explains_inplace_unavailable(self):
         import base64
