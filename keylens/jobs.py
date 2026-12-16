@@ -871,6 +871,18 @@ class JobManager:
             detail["layers_brief"] = base.get("layers") or []
         # The detail analysis is independent; re-apply the batch role (main/backup/
         # duplicate) and rebuild the layers so L10 never shows a stale "candidate".
+        from .models import catalog
+        model_hit = catalog().infer_from_doc(detail, doc)
+        if model_hit:
+            detail["model_match"] = {
+                "id": model_hit.get("id"), "brand": model_hit.get("brand"),
+                "model": model_hit.get("model"), "full_name": model_hit.get("full_name"),
+                "aliases": (model_hit.get("aliases") or [])[:12],
+                "regions": model_hit.get("regions") or [], "type": model_hit.get("type"),
+                "source": "离线型号库自动匹配",
+            }
+        else:
+            detail["model_match"] = {}
         from .layers import build_layers
         detail["layers"] = build_layers(doc, detail, deep=deep)
         detail["deep"] = bool(deep)
@@ -894,16 +906,20 @@ class JobManager:
 
     def build_rename_preview(self, job_id: str, *, mode: str = "copy",
                              selected_ids: Optional[Sequence[str]] = None,
-                             copy_dir: Optional[str] = None) -> Dict[str, Any]:
+                             copy_dir: Optional[str] = None,
+                             model_assignments: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
         job = self.get(job_id)
-        return build_preview(job, mode=mode, selected_ids=selected_ids, copy_dir=copy_dir)
+        return build_preview(job, mode=mode, selected_ids=selected_ids, copy_dir=copy_dir,
+                             model_assignments=model_assignments)
 
     def start_rename(self, job_id: str, *, mode: str, selected_ids: Optional[Sequence[str]] = None,
-                     copy_dir: Optional[str] = None, confirm_inplace: bool = False) -> RenameTask:
+                     copy_dir: Optional[str] = None, confirm_inplace: bool = False,
+                     model_assignments: Optional[Dict[str, str]] = None) -> RenameTask:
         if mode == "inplace" and not confirm_inplace:
             raise ValueError("原地重命名需要二次确认")
         job = self.get(job_id)
-        preview = build_preview(job, mode=mode, selected_ids=selected_ids, copy_dir=copy_dir)
+        preview = build_preview(job, mode=mode, selected_ids=selected_ids, copy_dir=copy_dir,
+                                model_assignments=model_assignments)
         task = start_task(job, preview)
         with self._rename_lock:
             self.rename_tasks[task.id] = task

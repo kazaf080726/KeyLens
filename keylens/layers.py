@@ -567,6 +567,7 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
         ["叶证书 CN", doc.leaf.subject_cn if doc.leaf else "缺失", "X.509 Subject CN"],
         ["扩展设备哈希 5.2", _preview(result.get("device_hash") or "缺失", 80), "Provisioning 扩展 5.2"],
     ]
+    model_match = result.get("model_match") or {}
     facts4 = [
         {"label": "XML 元素", "value": str(len(_flatten_elements(doc.xml_meta.get("elements", []))))},
         {"label": "证书链", "value": f"{len(doc.certs)} 张"},
@@ -574,6 +575,8 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
         {"label": "DeviceID", "value": doc.device_id or "缺失"},
         {"label": "设备类型", "value": device_type or "未知"},
         {"label": "供应状态", "value": approval or "未知"},
+        {"label": "机型候选（离线库）", "value": (model_match.get("brand", "") + " " + model_match.get("model", "")).strip() if model_match else "未匹配，重命名时可手动选择"},
+        {"label": "机型匹配来源", "value": model_match.get("source", "") if model_match else "未提供"},
         {"label": "根类型", "value": (result.get("root") or {}).get("label", "Unknown")},
         {"label": "安全级别", "value": result.get("security_level") or "未知"},
         {"label": "运行模式", "value": result.get("mode_label", "本地版")},
@@ -594,11 +597,32 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
         segment_rows.append([f"PEM {block['label']}", f"{block['start']}…{block['end']}",
                              block.get("decoded_length", 0), "PEM / Base64", "[已脱敏]" if "PRIVATE" in block["label"] else _preview(block["pem"], 48),
                              f"解码成功={block.get('decode_ok')}；DER/CBOR 由 L3/L5 进一步处理"])
+    cert_detail_rows = []
+    cert_ext_rows = []
+    for cert in result.get("certificates", []) or []:
+        cert_detail_rows.append([
+            cert.get("index"), cert.get("subject_text") or "", cert.get("issuer_text") or "",
+            cert.get("serial") or "", cert.get("version") or "",
+            cert.get("signature_alg") or "", cert.get("public_key_alg") or "",
+            cert.get("curve") or "", cert.get("not_before_utc") or "",
+            cert.get("not_after_utc") or "", cert.get("signature_supported"),
+            cert.get("fingerprint_sha256") or "",
+        ])
+        for ext in cert.get("extensions", []) or []:
+            cert_ext_rows.append([
+                cert.get("index"), ext.get("oid") or "", ext.get("name") or "",
+                "是" if ext.get("critical") else "否", ext.get("value_len"),
+                ext.get("value_hex_preview") or "",
+            ])
     tables4 = [
         {"title": "原始分段与起止位置", "columns": ["段", "起止字符偏移", "长度", "编码", "原始值摘要", "说明"],
          "rows": segment_rows, "note": "偏移基于原始文本（0 开始）；私钥段只显示脱敏摘要。"},
         {"title": "字段/分段总表", "columns": ["位置", "字段/段", "原始值/摘要", "长度", "编码/类型", "可能含义", "判断依据/置信度"],
          "rows": field_rows, "note": "字段含义优先引用 AOSP 公开 CDDL；非标准字段明确标注“需人工确认”。"},
+        {"title": "逐证书完整摘要", "columns": ["#", "Subject", "Issuer", "Serial", "版本", "签名算法", "公钥算法", "曲线", "notBefore(UTC)", "notAfter(UTC)", "签名支持", "SHA-256"],
+         "rows": cert_detail_rows, "note": "证书自身的字段；逐张有效期在另一张表。缺失项显示为空，不做猜测。"},
+        {"title": "证书 X.509 扩展清单", "columns": ["证书 #", "OID", "扩展名", "Critical", "值长度", "值预览（hex）"],
+         "rows": cert_ext_rows, "note": "显示证书实际存在的扩展；Provisioning/Attestation 解析见下方。"},
         {"title": "设备标识交叉核对", "columns": ["标识", "值", "来源"], "rows": identifiers,
          "note": "DeviceID 与叶证书 CN 应一致；扩展 5.2 是另一个 64-hex 值，不等于 DeviceID。"},
         {"title": "逐证书有效期与角色",

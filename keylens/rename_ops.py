@@ -17,6 +17,8 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
+from .models import catalog
+
 from .naming import (
     INVALID_FILENAME_CHARS,
     RENAME_ROOT,
@@ -57,8 +59,10 @@ ROLE_LABELS = {
 }
 
 
-def vendor_label(result: Dict[str, Any]) -> str:
-    """Actual vendor for a filename; Google and OnePlus stay separate."""
+def vendor_label(result: Dict[str, Any], model_entry: Optional[Dict[str, Any]] = None) -> str:
+    """Vendor for a filename; a chosen model brand wins, otherwise keybox vendor."""
+    if model_entry:
+        return str(model_entry.get("brand") or "未知")
     category = ((result.get("vendor") or {}).get("category") or "unknown").lower()
     if category == "google":
         return "Google"
@@ -67,7 +71,9 @@ def vendor_label(result: Dict[str, Any]) -> str:
     if category == "xiaomi":
         return "小米"
     if category == "other":
-        return "其他"
+        raw = str((result.get("vendor") or {}).get("filename_name") or
+                  (result.get("vendor") or {}).get("vendor") or "").strip()
+        return catalog().canonical_brand(raw) or (raw or "其他")
     return "未知"
 
 
@@ -111,12 +117,14 @@ def inplace_block_reason(doc) -> str:
     return ""
 
 
-def rename_basename(result: Dict[str, Any], doc) -> str:
-    vendor = _short_component(vendor_label(result), "未知", 32)
+def rename_basename(result: Dict[str, Any], doc,
+                    model_entry: Optional[Dict[str, Any]] = None) -> str:
+    vendor = _short_component(vendor_label(result, model_entry), "未知", 32)
+    model = _short_component((model_entry or {}).get("model") or "机型未知", "机型未知", 56)
     date = expiry_date_of(result) or "日期未知"
     role = role_label(result)
     ext = source_extension(doc)
-    stem = f"{vendor}_{date}_{role}"
+    stem = f"{vendor}_{model}_{date}_{role}"
     if len(stem) > 180:
         stem = stem[:180].rstrip(" ._")
     return stem + ext
@@ -151,7 +159,8 @@ def _selected_results(job, selected_ids: Optional[Sequence[str]]) -> List[Dict[s
 
 
 def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[str]] = None,
-                  copy_dir: Optional[str] = None) -> Dict[str, Any]:
+                  copy_dir: Optional[str] = None,
+                  model_assignments: Optional[Dict[str, str]] = None) -> Dict[str, Any]:
     """Build a collision-aware rename preview without touching the filesystem."""
     if mode not in ("copy", "inplace"):
         raise ValueError("重命名方式无效")
@@ -172,26 +181,50 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
     rows: List[Dict[str, Any]] = []
     stats = {"total": len(results), "selected": len(results), "collisions": 0,
              "unknown_date": 0, "unknown_vendor": 0, "blocked": 0, "same": 0,
-             "inplace_eligible": 0, "inplace_blocked": 0}
+             "inplace_eligible": 0, "inplace_blocked": 0, "unknown_model": 0}
     for result in results:
         key_id = result.get("id")
         doc = job.docs_by_id.get(key_id)
-        vendor = vendor_label(result)
         expiry = expiry_date_of(result) or "日期未知"
         if expiry == "日期未知":
             stats["unknown_date"] += 1
-        if vendor == "未知":
-            stats["unknown_vendor"] += 1
         source = getattr(doc, "source", {}) if doc else {}
         source_name = str(source.get("display_name") or source.get("name") or "")
         source_path = str(source.get("path") or "")
         block_reason = inplace_block_reason(doc)
+        assignments = {str(k): str(v or "") for k, v in (model_assignments or {}).items()}
+        forced_unknown = str(key_id) in assignments
+        if forced_unknown:
+            assigned_id = assignments.get(str(key_id), "")
+            model_entry = catalog().get(assigned_id) if assigned_id else None
+            model_source = "manual" if model_entry else "unknown"
+        else:
+            model_entry = catalog().infer_from_doc(result, doc) if doc else None
+            model_source = "auto" if model_entry else "unknown"
+        if not model_entry:
+            stats["unknown_model"] += 1
+        keybox_vendor = vendor_label(result)
+        filename_vendor = vendor_label(result, model_entry)
+        if filename_vendor == "未知":
+            stats["unknown_vendor"] += 1
+        model_aliases = (model_entry or {}).get("aliases") or []
         row: Dict[str, Any] = {
             "id": key_id,
             "source_name": source_name,
             "source_path": source_path,
             "source_kind": source.get("kind") or "",
-            "vendor": vendor,
+            "vendor": filename_vendor,
+            "vendor_keybox": keybox_vendor,
+            "vendor_conflict": bool(
+                model_entry and keybox_vendor not in ("未知", "其他") and keybox_vendor != filename_vendor
+            ),
+            "model": (model_entry or {}).get("model") or "机型未知",
+            "model_id": (model_entry or {}).get("id") or "",
+            "model_brand": (model_entry or {}).get("brand") or "",
+            "model_source": model_source,
+            "model_regions": (model_entry or {}).get("regions") or [],
+            "model_type": (model_entry or {}).get("type") or "",
+            "model_aliases": list(model_aliases)[:12],
             "expiry": expiry,
             "role": role_label(result),
             "mode": mode,
@@ -209,7 +242,7 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
             rows.append(row)
             continue
 
-        base = rename_basename(result, doc)
+        base = rename_basename(result, doc, model_entry)
         if mode == "inplace":
             if block_reason:
                 row.update(status="blocked", problem=block_reason)
@@ -259,7 +292,7 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
         "job_id": job.id,
         "mode": mode,
         "copy_dir": str(target_root) if target_root else "",
-        "rule": "格式：[厂商]_[到期日期]_[主/备/候选/未定] + 原扩展名；日期 YYYY-MM-DD；未知日期写“日期未知”；厂商名保留空格；重名追加 _2、_3；不覆盖已有文件。",
+        "rule": "格式：[厂商]_[机型]_[到期日期]_[主/备/候选/未定] + 原扩展名；机型来自离线型号库，无法确定写“机型未知”；日期 YYYY-MM-DD；未知日期写“日期未知”；重名追加 _2、_3；不覆盖已有文件。",
         "note": ("原地模式会修改原文件名称，建议先备份；同名/多 keybox/上传输入会标为未定。"
                  if mode == "inplace" else
                  "副本模式只写新文件，原文件保持不变；多 keybox 文件会拆分为多个副本。"),
@@ -283,11 +316,12 @@ def _write_mapping(mapping: Dict[str, Any], directory: Path) -> Dict[str, Any]:
     with csv_path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["密钥编号", "运行模式", "执行方式", "原名称", "原路径", "新名称", "新路径",
-                         "状态", "厂商", "到期日期", "主/备", "失败/未定原因"])
+                         "状态", "厂商", "机型", "机型来源", "机型品牌", "到期日期", "主/备", "失败/未定原因"])
         for r in mapping.get("rows", []):
             writer.writerow([r.get("id"), r.get("runtime_mode", ""), r.get("mode_label", ""),
                              r.get("original", ""), r.get("source_path", ""), r.get("new_name", ""),
                              r.get("new_path", ""), r.get("status", ""), r.get("vendor", ""),
+                             r.get("model", ""), r.get("model_source", ""), r.get("model_brand", ""),
                              r.get("expiry", ""), r.get("role", ""), r.get("reason", "")])
     lines = [
         "# KeyLens 重命名映射",

@@ -564,7 +564,7 @@
     <div class="modal-backdrop" id="renameBackdrop"></div>
     <section class="modal-card modal-card--wide rename-modal glass-strong" role="dialog" aria-modal="true" aria-labelledby="renameDialogTitle">
       <div class="modal-head">
-        <div><div class="section-kicker">RENAME / EXPLICIT CHOICE</div><h2 id="renameDialogTitle">选择重命名方式</h2></div>
+        <div><div class="section-kicker">RENAME / EXPLICIT CHOICE</div><h2 id="renameDialogTitle">选择机型与重命名方式</h2></div>
         <button class="icon-btn" id="renameCloseBtn" type="button" aria-label="关闭重命名对话框">✕</button>
       </div>
       <div class="rename-warning"><span data-icon="alert"></span><strong>未选择方式或关闭对话框时，不会改名、不会复制，也不会创建输出目录。</strong></div>
@@ -587,14 +587,16 @@
         <input id="renameCopyDir" type="text" spellcheck="false">
       </div>
       <div class="rename-dialog-toolbar">
-        <label class="rename-search"><span class="sr-only">搜索预览</span><input id="renameSearch" type="search" placeholder="搜索编号、厂商、文件、角色…"></label>
+        <label class="rename-search"><span class="sr-only">搜索预览</span><input id="renameSearch" type="search" placeholder="搜索编号、厂商、机型、文件、角色…"></label>
         <select id="renameRoleFilter" aria-label="筛选主备角色"><option value="">全部角色</option><option value="主">主</option><option value="备">备</option><option value="候选">候选</option><option value="未定">未定</option></select>
         <label class="switch-row"><input type="checkbox" id="renameSelectAll" checked><span>全选可执行项</span></label>
+        <button class="btn btn--small btn--ghost" id="renameSetModelBtn" type="button"><span data-icon="cpu"></span> 批量设置机型</button>
         <button class="btn btn--small btn--ghost" id="renameShowAllBtn" type="button">查看全部</button>
       </div>
+      <div class="rename-model-note" id="renameModelInfo"></div>
       <div class="rename-table-wrap">
         <table class="mapping-table rename-table">
-          <thead><tr><th style="width:34px"><span class="sr-only">选择</span></th><th>原文件</th><th>新名称</th><th>角色</th><th>状态</th></tr></thead>
+          <thead><tr><th style="width:34px"><span class="sr-only">选择</span></th><th>原文件</th><th>机型</th><th>新名称</th><th>角色</th><th>状态</th></tr></thead>
           <tbody id="renameDialogRows"></tbody>
         </table>
         <div class="rename-preview-foot" id="renamePreviewFoot"></div>
@@ -606,6 +608,30 @@
       <div class="modal-actions">
         <button class="btn btn--ghost" id="renameCancelBtn" type="button">取消，不改动文件</button>
         <button class="btn btn--primary" id="renameExecuteBtn" type="button" disabled>执行重命名</button>
+      </div>
+    </section>
+  </div>
+
+  <!-- 离线机型库选择 -->
+  <div class="modal-root" id="modelRoot" aria-hidden="true">
+    <div class="modal-backdrop" id="modelBackdrop"></div>
+    <section class="modal-card modal-card--wide model-modal glass-strong" role="dialog" aria-modal="true" aria-labelledby="modelDialogTitle">
+      <div class="modal-head">
+        <div><div class="section-kicker">OFFLINE DEVICE CATALOG</div><h2 id="modelDialogTitle">选择机型</h2></div>
+        <button class="icon-btn" id="modelCloseBtn" type="button" aria-label="关闭机型选择">✕</button>
+      </div>
+      <p class="muted small" id="modelCatalogInfo">离线机型库加载中…</p>
+      <div class="model-toolbar">
+        <label class="rename-search"><span class="sr-only">搜索品牌、机型、代号</span><input id="modelSearchInput" type="search" placeholder="搜索品牌、机型或代号，例如：华为 Mate 70 / Pixel 9 Pro / husky" autocomplete="off"></label>
+        <select id="modelRegionFilter" aria-label="地区"><option value="">全部地区</option><option value="CN">国内</option><option value="Global">海外</option></select>
+        <select id="modelTypeFilter" aria-label="类型"><option value="">全部类型</option><option value="phone">手机</option><option value="tablet">平板</option></select>
+      </div>
+      <div class="model-target" id="modelTargetLabel"></div>
+      <div class="model-results" id="modelResults"><div class="model-empty">输入品牌、机型或代号搜索</div></div>
+      <div class="modal-actions">
+        <button class="btn btn--ghost" id="modelUnknownBtn" type="button">设为机型未知</button>
+        <button class="btn btn--ghost" id="modelCancelBtn" type="button">取消</button>
+        <button class="btn btn--primary" id="modelApplyBtn" type="button" disabled>应用到选中项</button>
       </div>
     </section>
   </div>

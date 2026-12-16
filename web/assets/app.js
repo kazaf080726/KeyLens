@@ -105,6 +105,11 @@ const state = {
   renamePollTimer: null,
   renameSelected: new Set(),
   renameShowAll: false,
+  renameAssignments: {},
+  modelInfo: null,
+  modelPick: null,
+  modelTargetIds: [],
+  modelSearchTimer: null,
   pollTimer: null,
   lastJobId: null,
   benchmarking: false,
@@ -483,6 +488,10 @@ async function clearCurrentRecords(auto = false) {
   state.renameTask = null;
   state.renameSelected = new Set();
   state.renameShowAll = false;
+  state.renameAssignments = {};
+  state.modelPick = null;
+  state.modelTargetIds = [];
+  if (state.modelSearchTimer) { clearTimeout(state.modelSearchTimer); state.modelSearchTimer = null; }
   if (state.renamePollTimer) { clearTimeout(state.renamePollTimer); state.renamePollTimer = null; }
   state.selectedId = null;
   state.lastJobId = null;
@@ -762,6 +771,41 @@ function bindUI() {
     refreshRenameMode(mode);
   }));
   byId("renameExecuteBtn").addEventListener("click", executeRename);
+  byId("renameSetModelBtn").addEventListener("click", () => {
+    if (!state.renameSelected.size) { toast("请先勾选要设置机型的密钥", "warn"); return; }
+    openModelPicker([...state.renameSelected]);
+  });
+  byId("renameDialogRows").addEventListener("click", e => {
+    const btn = e.target.closest("[data-model-row]");
+    if (btn) openModelPicker([btn.dataset.modelRow]);
+  });
+  byId("modelCloseBtn").addEventListener("click", closeModelPicker);
+  byId("modelCancelBtn").addEventListener("click", closeModelPicker);
+  byId("modelBackdrop").addEventListener("click", closeModelPicker);
+  byId("modelRoot").addEventListener("click", e => { if (e.target === byId("modelRoot")) closeModelPicker(); });
+  byId("modelSearchInput").addEventListener("input", () => {
+    if (state.modelSearchTimer) clearTimeout(state.modelSearchTimer);
+    state.modelSearchTimer = setTimeout(searchModels, 240);
+  });
+  byId("modelRegionFilter").addEventListener("change", searchModels);
+  byId("modelTypeFilter").addEventListener("change", searchModels);
+  byId("modelResults").addEventListener("click", e => {
+    const row = e.target.closest("[data-model-pick]");
+    if (!row) return;
+    const box = byId("modelResults");
+    const pickedId = row.dataset.modelPick;
+    const item = box.__modelItems?.find(x => x.id === pickedId);
+    if (item) state.modelPick = item;
+    renderModelResults({ items: box.__modelItems || [], total: box.__modelTotal || (box.__modelItems || []).length });
+  });
+  byId("modelResults").addEventListener("keydown", e => {
+    if ((e.key === "Enter" || e.key === " ") && e.target.closest("[data-model-pick]")) {
+      e.preventDefault();
+      e.target.closest("[data-model-pick]").click();
+    }
+  });
+  byId("modelApplyBtn").addEventListener("click", () => applyModelPick(false));
+  byId("modelUnknownBtn").addEventListener("click", () => applyModelPick(true));
   byId("renameModeHint").addEventListener("click", e => {
     if (e.target.closest("#renameUsePathBtn")) {
       closeModal("renameRoot");
@@ -1487,7 +1531,8 @@ function renderRenameStats(preview) {
   if (!el) return;
   el.innerHTML = [
     ["总数", st.total || 0], ["可原地", st.inplace_eligible || 0], ["仅副本", st.inplace_blocked || 0],
-    ["重名", st.collisions || 0], ["日期未知", st.unknown_date || 0], ["厂商未知", st.unknown_vendor || 0],
+    ["重名", st.collisions || 0], ["机型未知", st.unknown_model || 0],
+    ["日期未知", st.unknown_date || 0], ["厂商未知", st.unknown_vendor || 0],
   ].map(([k, v]) => `<span class="rename-stat">${esc(k)}<b>${esc(v)}</b></span>`).join("");
 }
 
@@ -1498,6 +1543,7 @@ function renderRenameMapping() {
   const rows = (m.rows || []).map(r => `<tr>
     <td>${esc(r.id)}</td>
     <td><span class="mapping-old">${esc(r.original || r.source_name || "—")}</span>${r.source_path ? `<div class="mapping-path">${esc(r.source_path)}</div>` : ""}</td>
+    <td><span>${esc(r.model || "机型未知")}</span><div class="mapping-path">${esc(r.model_source === "manual" ? "手动" : r.model_source === "auto" ? "自动" : "")}${r.vendor_conflict ? " · 与密钥厂商不一致" : ""}</div></td>
     <td><span class="mapping-new">${esc(r.new_name || "—")}</span><div class="mapping-path">${esc(r.new_path || "")}</div></td>
     <td>${renameStatusPill(r.status)}</td>
     <td>${esc(r.reason || "")}</td>
@@ -1513,7 +1559,7 @@ function renderRenameMapping() {
       <button class="btn btn--small btn--ghost" data-mapfmt="md" type="button">${icon("download")} Markdown</button>
     </div></div>
     <div class="rename-stats">${["total","success","failed","blocked"].map(k => `<span class="rename-stat">${esc({total:"总数",success:"成功",failed:"失败",blocked:"未定"}[k])}<b>${esc(m.stats?.[k] ?? 0)}</b></span>`).join("")}</div>
-    <div class="mapping-table-wrap"><table class="mapping-table"><thead><tr><th>编号</th><th>原路径</th><th>新路径</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="mapping-table-wrap"><table class="mapping-table"><thead><tr><th>编号</th><th>原路径</th><th>机型</th><th>新路径</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   renderIcons(box);
   box.querySelectorAll("[data-mapfmt]").forEach(btn => btn.addEventListener("click", async () => {
     if (!taskId) return;
@@ -1542,6 +1588,7 @@ async function generateRenamePreview() {
     });
     state.renamePreview = res.preview;
     state.renameSelected = new Set((res.preview.rows || []).filter(r => r.status !== "blocked").map(r => r.id));
+    state.renameAssignments = {};
     state.renameShowAll = false;
     state.renameTask = null;
     state.renameMapping = null;
@@ -1565,7 +1612,7 @@ function renameDialogVisibleRows() {
   const role = byId("renameRoleFilter")?.value || "";
   let rows = renameDialogRowsAll();
   if (role) rows = rows.filter(r => r.role === role);
-  if (q) rows = rows.filter(r => [r.id, r.source_name, r.new_name, r.vendor, r.role, r.problem].join(" ").toLowerCase().includes(q));
+  if (q) rows = rows.filter(r => [r.id, r.source_name, r.model, r.new_name, r.vendor, r.role, r.problem].join(" ").toLowerCase().includes(q));
   return rows;
 }
 
@@ -1576,7 +1623,8 @@ function renderRenameDialog() {
   byId("renameDialogStats").innerHTML = [
     ["总数", st.total || 0], ["已选", state.renameSelected.size], ["可原地", st.inplace_eligible || 0],
     ["仅副本", st.inplace_blocked || 0], ["重名", st.collisions || 0],
-    ["日期未知", st.unknown_date || 0], ["厂商未知", st.unknown_vendor || 0], ["未定", st.blocked || 0],
+    ["机型未知", st.unknown_model || 0], ["日期未知", st.unknown_date || 0],
+    ["厂商未知", st.unknown_vendor || 0], ["未定", st.blocked || 0],
   ].map(([k, v]) => `<span class="rename-stat">${esc(k)}<b>${esc(v)}</b></span>`).join("");
   byId("renameCopyDir").value = p.copy_dir || "";
   const inplaceInput = document.querySelector('input[name="renameMode"][value="inplace"]');
@@ -1597,6 +1645,8 @@ function renderRenameDialog() {
   }
   const mode = document.querySelector('input[name="renameMode"]:checked')?.value || "";
   byId("renameCopyDirWrap").classList.toggle("hidden", mode !== "copy");
+  const modelInfo = state.modelInfo;
+  byId("renameModelInfo").textContent = `机型来自离线型号库${modelInfo ? `（${modelInfo.count} 条 / ${modelInfo.brand_count} 个品牌）` : ""}；自动匹配不到时显示“机型未知”，可在机型列点击选择，或批量设置选中项。`;
   const rows = renameDialogVisibleRows();
   const shown = state.renameShowAll ? rows : rows.slice(0, 20);
   byId("renameDialogRows").innerHTML = shown.map(r => {
@@ -1605,6 +1655,7 @@ function renderRenameDialog() {
     return `<tr class="${blocked ? "is-blocked" : ""}">
       <td><input type="checkbox" data-rename-id="${attr(r.id)}" ${checked ? "checked" : ""} ${blocked ? "disabled" : ""} aria-label="选择 ${attr(r.id)}"></td>
       <td><span>${esc(r.source_name || "—")}</span><span class="rename-path">${esc(r.source_path || "无本地原文件")}</span></td>
+      <td><button class="btn btn--small btn--ghost model-cell-btn" data-model-row="${attr(r.id)}" type="button">${esc(r.model || "机型未知")}${r.model_source === "auto" ? '<span class="model-source-tag">自动</span>' : r.model_source === "manual" ? '<span class="model-source-tag">手动</span>' : ""}</button></td>
       <td><span>${esc(r.new_name || "—")}</span><span class="rename-path">${esc(r.new_path || "")}</span></td>
       <td>${esc(r.role)}</td>
       <td>${blocked ? renameStatusPill("未定") : (r.status === "same" ? renameStatusPill("无需改名") : renameStatusPill("待执行"))}${r.problem ? `<div class="rename-path">${esc(r.problem)}</div>` : ""}</td>
@@ -1620,6 +1671,7 @@ function renderRenameDialog() {
 
 function openRenameDialog() {
   if (!state.renamePreview) return;
+  loadModelInfo();
   byId("renameSearch").value = "";
   byId("renameRoleFilter").value = "";
   document.querySelectorAll('input[name="renameMode"]').forEach(r => { r.checked = false; });
@@ -1627,6 +1679,113 @@ function openRenameDialog() {
   byId("renameExecuteBtn").disabled = true;
   renderRenameDialog();
   openModal("renameRoot");
+}
+
+async function loadModelInfo() {
+  if (state.modelInfo) return;
+  try {
+    const res = await api("/api/models/info");
+    state.modelInfo = res.models || {};
+    const text = `离线机型库：${state.modelInfo.count || 0} 条 / ${state.modelInfo.brand_count || 0} 个品牌。`;
+    byId("modelCatalogInfo").textContent = text + " 支持品牌、机型、代号搜索；自动匹配不到时手动选择。";
+    renderRenameDialog();
+  } catch (err) {
+    byId("modelCatalogInfo").textContent = "离线机型库加载失败；仍可手动输入/选择已有结果。";
+  }
+}
+
+function openModelPicker(ids) {
+  const targets = [...new Set((ids || []).map(String).filter(Boolean))];
+  if (!targets.length) { toast("请先勾选要设置机型的密钥", "warn"); return; }
+  state.modelTargetIds = targets;
+  state.modelPick = null;
+  state.modelSearchTimer = null;
+  byId("modelSearchInput").value = "";
+  byId("modelRegionFilter").value = "";
+  byId("modelTypeFilter").value = "";
+  byId("modelApplyBtn").disabled = true;
+  byId("modelTargetLabel").textContent = targets.length === 1
+    ? `将设置 1 条密钥的机型（${targets[0]}）；可选择搜索到的机型，或设为机型未知。`
+    : `将批量设置已选 ${targets.length} 条密钥的机型；选择后应用到全部选中项。`;
+  byId("modelResults").innerHTML = '<div class="model-empty">输入品牌、机型或代号搜索</div>';
+  openModal("modelRoot");
+  loadModelInfo();
+  setTimeout(() => byId("modelSearchInput")?.focus(), 60);
+  searchModels();
+}
+
+function closeModelPicker() {
+  if (state.modelSearchTimer) { clearTimeout(state.modelSearchTimer); state.modelSearchTimer = null; }
+  state.modelPick = null;
+  closeModal("modelRoot");
+  renderRenameDialog();
+}
+
+function renderModelResults(data) {
+  const box = byId("modelResults");
+  const items = data.items || [];
+  box.__modelItems = items;
+  box.__modelTotal = data.total || items.length;
+  if (!items.length) {
+    box.innerHTML = '<div class="model-empty">没有匹配的机型。可以换关键词，或使用“设为机型未知”；也可在导出前手动确认。</div>';
+  } else {
+    box.innerHTML = items.map(m => {
+      const picked = state.modelPick?.id === m.id;
+      return `<div class="model-row ${picked ? "is-picked" : ""}" data-model-pick="${attr(m.id)}" role="button" tabindex="0">
+        <div><strong>${esc(m.brand)} · ${esc(m.model)}</strong>
+          <small>${esc(m.full_name || "")}${m.aliases?.length ? ` · 别名/代号：${esc(m.aliases.join("、"))}` : ""}</small></div>
+        <div class="model-row__meta">${esc((m.regions || []).join(" / ")) || "地区未知"}<br>${m.type === "tablet" ? "平板" : "手机"}</div>
+      </div>`;
+    }).join("") + `<div class="model-count">匹配 ${esc(data.total || items.length)} 条，显示前 ${items.length} 条；继续输入可缩小范围。</div>`;
+  }
+  byId("modelApplyBtn").disabled = !state.modelPick;
+}
+
+async function searchModels() {
+  const q = byId("modelSearchInput").value.trim();
+  const region = byId("modelRegionFilter").value;
+  const type = byId("modelTypeFilter").value;
+  const box = byId("modelResults");
+  box.innerHTML = '<div class="model-empty">正在搜索离线机型库…</div>';
+  try {
+    const params = new URLSearchParams({ q, limit: "80" });
+    if (region) params.set("region", region);
+    if (type) params.set("type", type);
+    const res = await api(`/api/models?${params.toString()}`);
+    renderModelResults(res);
+  } catch (err) {
+    box.innerHTML = '<div class="model-empty">机型库查询失败；请检查本地服务是否正常。</div>';
+  }
+}
+
+async function refreshRenameWithModels() {
+  if (!state.job || !state.renamePreview) return;
+  const selected = [...state.renameSelected];
+  const mode = document.querySelector('input[name="renameMode"]:checked')?.value || "copy";
+  try {
+    const res = await api(`/api/jobs/${encodeURIComponent(state.job.id)}/rename/preview`, {
+      method: "POST",
+      body: { mode, ids: state.results.map(r => r.id),
+              copy_dir: byId("renameCopyDir").value.trim() || null,
+              models: state.renameAssignments },
+    });
+    state.renamePreview = res.preview;
+    state.renameSelected = new Set(selected.filter(id => (res.preview.rows || []).some(r => r.id === id && r.status !== "blocked")));
+    renderRenameDialog();
+    toast("机型已更新；预览中的文件名已重新计算", "success", 3500);
+  } catch (err) {
+    toast(`更新机型失败：${err.message}`, "error");
+  }
+}
+
+function applyModelPick(unknown = false) {
+  if (!state.modelTargetIds.length) return;
+  if (!unknown && !state.modelPick) return;
+  for (const id of state.modelTargetIds) {
+    state.renameAssignments[id] = unknown ? "" : state.modelPick.id;
+  }
+  closeModelPicker();
+  refreshRenameWithModels();
 }
 
 function closeRenameDialog() {
@@ -1641,7 +1800,8 @@ async function refreshRenameMode(mode) {
   const selected = [...state.renameSelected];
   try {
     const res = await api(`/api/jobs/${encodeURIComponent(state.job.id)}/rename/preview`, {
-      method: "POST", body: { mode, ids: state.results.map(r => r.id), copy_dir: byId("renameCopyDir").value.trim() || null },
+      method: "POST", body: { mode, ids: state.results.map(r => r.id), copy_dir: byId("renameCopyDir").value.trim() || null,
+                              models: state.renameAssignments },
     });
     state.renamePreview = res.preview;
     // Keep only still-valid selections; selected rows remain checked.
@@ -1670,7 +1830,7 @@ async function executeRename() {
     const res = await api(`/api/jobs/${encodeURIComponent(state.job.id)}/rename/execute`, {
       method: "POST",
       body: { mode, ids: [...state.renameSelected], copy_dir: mode === "copy" ? byId("renameCopyDir").value.trim() || null : null,
-              confirm_inplace: mode === "inplace" },
+              confirm_inplace: mode === "inplace", models: state.renameAssignments },
     });
     state.renameTask = res.task;
     pollRenameTask(res.task.id);
@@ -1907,13 +2067,38 @@ function renderDetail() {
     ? new Set(state.detailOpenIds)
     : new Set(defaultOpen.filter(Boolean));
   const deepHtml = d.mode === "online" ? onlineDeepCard(d) : "";
-  byId("layerStack").innerHTML = deepHtml + layers.map(l => layerCard(l, openIds.has(l.id))).join("");
+  byId("layerStack").innerHTML = deviceDetailCard(d) + deepHtml + layers.map(l => layerCard(l, openIds.has(l.id))).join("");
   renderIcons(byId("layerStack"));
   $$("#layerStack details").forEach(det => det.addEventListener("toggle", () => {
     det.closest(".layer-card")?.classList.toggle("is-open", det.open);
   }));
   byId("layerStack").scrollTop = 0;
 }
+function deviceDetailCard(d) {
+  const mm = d.model_match || {};
+  const modelText = mm.model ? `${mm.brand || ""} ${mm.model}`.trim() : "未自动匹配（可在重命名中手动选择）";
+  const prov = (d.provisioning_fields || []).map(f => `<tr><td>${esc(f.key ?? "")}</td><td>${esc(f.meaning || "")}</td><td>${esc(typeof f.value === "object" ? JSON.stringify(f.value) : f.value)}</td></tr>`).join("");
+  const source = d.source || {};
+  return `<details class="device-detail-card" open>
+    <summary><strong>设备、机型与来源</strong><span class="muted small">自动可解析字段；缺失项不编造</span></summary>
+    <div class="device-detail-grid">
+      <div><span>厂商归属</span><b>${esc(d.vendor?.display || "未知")}</b></div>
+      <div><span>机型候选（离线库）</span><b>${esc(modelText)}</b><small>${esc(mm.source || "未自动匹配")}：不是设备实测结论；重命名时可手动选择/覆盖</small></div>
+      <div><span>设备类型</span><b>${esc(d.device_type || "未知")}</b></div>
+      <div><span>DeviceID（可能含设备标识）</span><b class="mono">${esc(d.device_id || "缺失")}</b></div>
+      <div><span>设备哈希字段</span><b class="mono">${esc(d.device_hash || "缺失")}</b></div>
+      <div><span>安全级别</span><b>${esc(d.security_level || "未知")}</b></div>
+      <div><span>供应状态观察</span><b>${esc(typeof d.approval === "string" ? d.approval : "未知")}</b></div>
+      <div><span>Keybox 索引 / 总数</span><b>${esc((d.keybox_index ?? "?") + " / " + (d.keybox_total ?? "?"))}</b></div>
+      <div><span>来源文件</span><b>${esc(source.display_name || source.name || "—")}</b><small>${esc(source.kind || "")}</small></div>
+      <div><span>格式</span><b>${esc(d.format_display || d.format || "未知")}</b></div>
+      <div><span>证书数量</span><b>${esc((d.certificates || []).length)}</b></div>
+      <div><span>运行模式</span><b>${esc(d.mode_label || d.mode || "")}</b></div>
+    </div>
+    <div class="deep-block"><h4>Provisioning 字段（只读）</h4>${prov ? `<div class="layer-table-wrap"><table class="layer-table"><thead><tr><th>字段</th><th>含义</th><th>值</th></tr></thead><tbody>${prov}</tbody></table></div>` : '<p class="muted small">没有 Provisioning 扩展，或扩展解析失败。</p>'}</div>
+  </details>`;
+}
+
 function onlineDeepCard(d) {
   const deep = d.online_deep || {};
   const src = deep.keybox_source || {};

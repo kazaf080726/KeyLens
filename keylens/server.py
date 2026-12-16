@@ -24,6 +24,7 @@ from . import __version__, dates
 from .exports import export_job, export_key_report
 from .jobs import JobManager, OUTPUT_DIR, LOG_DIR
 from .naming import create_renamed_copies, RENAME_ROOT
+from .models import catalog
 from .refs import ReferenceIndex
 from .resources import system_profile
 from . import paths
@@ -286,6 +287,17 @@ class LocalServer:
                 if path == "/api/profile":
                     return self._json({"ok": True, "profile": server.profile(
                         refresh=query.get("refresh", ["0"])[0] == "1")})
+                if path == "/api/models/info":
+                    return self._json({"ok": True, "models": catalog().info()})
+                if path == "/api/models":
+                    result = catalog().search(
+                        query.get("q", [""])[0],
+                        region=query.get("region", [""])[0],
+                        kind=query.get("type", [""])[0],
+                        brand=query.get("brand", [""])[0],
+                        limit=max(1, min(200, int(query.get("limit", ["50"])[0] or 50))),
+                    )
+                    return self._json({"ok": True, **result})
                 if path == "/api/reference":
                     return self._json({"ok": True, "reference": server.ref_index.to_public()})
                 if path == "/api/jobs":
@@ -397,15 +409,20 @@ class LocalServer:
                             ids = body.get("ids")
                             if ids is not None and not isinstance(ids, list):
                                 return self._error(400, "ids 必须是数组")
+                            models = body.get("models")
+                            if models is not None and not isinstance(models, dict):
+                                return self._error(400, "models 必须是对象")
                             copy_dir = body.get("copy_dir") or None
                             try:
                                 if parts[2] == "preview":
                                     preview = server.manager.build_rename_preview(
-                                        job_id, mode=mode, selected_ids=ids, copy_dir=copy_dir)
+                                        job_id, mode=mode, selected_ids=ids, copy_dir=copy_dir,
+                                        model_assignments=models)
                                     return self._json({"ok": True, "preview": preview})
                                 task = server.manager.start_rename(
                                     job_id, mode=mode, selected_ids=ids, copy_dir=copy_dir,
-                                    confirm_inplace=bool(body.get("confirm_inplace")))
+                                    confirm_inplace=bool(body.get("confirm_inplace")),
+                                    model_assignments=models)
                                 return self._json({"ok": True, "task": task.public()}, 202)
                             except ValueError as exc:
                                 return self._error(400, str(exc))

@@ -33,6 +33,7 @@ Write-Host "[2/4] Building public one-dir (no reference samples)..." -Foreground
     --name KeyLens --icon "$Root\app.ico" `
     --distpath $PublicDist --workpath $PublicBuild --specpath $PublicBuild `
     --add-data "$Root\web;web" `
+    --add-data "$Root\data;data" `
     app.py
 if ($LASTEXITCODE -ne 0) { throw "public one-dir build failed" }
 
@@ -41,6 +42,7 @@ Write-Host "[3/4] Building public single-file (no reference samples)..." -Foregr
     --name KeyLens-portable --icon "$Root\app.ico" `
     --distpath $PublicDist --workpath $PublicBuild --specpath $PublicBuild `
     --add-data "$Root\web;web" `
+    --add-data "$Root\data;data" `
     app.py
 if ($LASTEXITCODE -ne 0) { throw "public one-file build failed" }
 

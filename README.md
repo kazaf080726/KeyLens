@@ -315,11 +315,21 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 - 异常类型：供应状态、参考冲突、设备标识、私钥/证书、重复、日期、格式等；
 - Google / OnePlus 合并视图、小米、其他、未知。
 
+### 离线机型库
+- `data/device_models.json`：约 **41,900** 条手机/平板机型、约 **3,700** 个品牌（含国内/海外版本与代号别名）；
+- 来源：androidtrackers/certified-android-devices（MIT）+ KHwang9883/MobileModels（CC BY-NC-SA 4.0，详见 `data/README.md` 与 `MODEL_DATA_LICENSE.md`）；
+- 运行时不联网；重命名预览支持按品牌/机型/代号搜索、地区/手机或平板筛选、单条或批量设置；
+- keybox 通常没有营销机型字段：只有显式字段或文件名可匹配时才自动填，否则显示“机型未知”，由用户手动选择；不会根据 DeviceID 猜测；
+- 机型库只提供名称选择，不能证明设备实际机型；文件名中的机型是标签，不是设备实测结论。
+
 ### 重命名（全批次完成后）
 - **时序硬性**：批量导入 → 逐密钥深度解析 → 全批次主备分组 → 预览 → 用户选择方式 → 执行；导入/解析中不改名。
-- 格式：`[厂商]_[到期日期]_[主/备/候选/未定]` + 原扩展名，例如
-  `Google_2026-12-31_主.xml`、`OnePlus_2026-11-20_备.xml`、`小米_2026-06-15_备.xml`、`未知_日期未知_未定.xml`；
-- 厂商标签：Google / OnePlus / 小米 / 其他 / 未知；Google 与 OnePlus 的文件名不合并；日期统一 `YYYY-MM-DD`；
+- 格式：`[厂商]_[机型]_[到期日期]_[主/备/候选/未定]` + 原扩展名，例如
+  `Google_Pixel 9 Pro_2026-12-31_主.xml`、`OnePlus_13_2026-11-20_备.xml`、
+  `华为_Mate 70 Pro_2026-06-15_主.xml`、`小米_15 Pro_2026-06-15_候选.xml`、
+  `未知_机型未知_日期未知_未定.xml`；
+- 厂商标签：Google / OnePlus / 小米 / 华为 / 荣耀 / OPPO / vivo / 三星 / 其他 / 未知（型号库中的实际品牌优先）；Google 与 OnePlus 不合并；日期统一 `YYYY-MM-DD`；
+- 机型未知时写“机型未知”；可选“设为机型未知”，不强行猜测；
 - 预览不创建目录、不复制、不改名；显示总数、重名数、未知日期/厂商数、未定项；
 - 必须显式选择 **复制副本** 或 **直接更改原文件**；关闭/未选择不会执行；
 - 原地模式需二次确认并生成轻量备份清单；上传/粘贴输入和单文件多 keybox 标为“未定”，不强行拆原地；
@@ -458,7 +468,7 @@ A：默认“复制副本”不会；只有明确选择“直接更改原文件�
 **Q：怎么验证工具本身？**
 A：运行 `python -m unittest discover -s tests -v`。公开源码不含真实参考库，依赖参考样本的测试会自动 skip；放入自己的参考目录后可完整运行。当前本机 **32 个测试**，覆盖 DER/X.509/
 ECDSA/RSA 验签、Attestation 扩展、CBOR、日期规则、参考降级、混合批处理、重复/损坏隔离、
-重命名预览/原地/副本/部分选择/不覆盖、CSV 中文表头、HTTP 端到端、强制模式门、本地零网络、吊销四状态/缓存/查询失败。
+离线机型库/自动与手动机型、重命名预览/原地/副本/部分选择/不覆盖、逐证书摘要、CSV 中文表头、HTTP 端到端、强制模式门、本地零网络、吊销四状态/缓存/查询失败。
 
 ---
 
@@ -568,12 +578,12 @@ Desktop/KeyLens 完整版（含参考库，勿外发）/KeyLens-完整版.exe
 
 ### 16.4 发布校验
 
-当前构建（v1.1.2）：
+当前构建（v1.2.0）：
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `KeyLens-windows-x64-public.zip` | 11.12 MiB | `2a5ffa5eda29cc2059c3824ac13af0ef5f49754480bd03636127aee4b3b2b139` |
-| `KeyLens-portable-public.exe` | 10.92 MiB | `4b78efa4ebde4da739bb1e6560c0e1d2f52d98d2d3dd1154bd2d5d9bdccaa2b2` |
+| `KeyLens-windows-x64-public.zip` | 11.82 MiB | `9447f0fd490ee7aaa136602ce42a307d1e42df0380b7ce28216a411a6dd228a6` |
+| `KeyLens-portable-public.exe` | 11.61 MiB | `fe31d2946654e38a37323f1de2f8e6500423c43d6ebe6361fb477d3accfa6083` |
 
 已验证：GUI 子系统（无控制台）、首次启动模式门、428 强制门、本地版任务、联网版
 官方吊销查询与缓存写入、外部参考优先、内置参考回退、多线程批量、无自我复制进程。
@@ -583,4 +593,6 @@ Desktop/KeyLens 完整版（含参考库，勿外发）/KeyLens-完整版.exe
 
 ## 17. 许可
 
-仅本地自用工具。使用前请确认你拥有对相关密钥、参考文件和设备的合法处置权。
+源代码：MIT License（见 `LICENSE`）。  
+`data/device_models.json` 机型数据：CC BY-NC-SA 4.0（来源与署名见 `MODEL_DATA_LICENSE.md`）。  
+使用前请确认你拥有对相关密钥、参考文件和设备的合法处置权。

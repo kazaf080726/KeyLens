@@ -28,6 +28,7 @@ Write-Host "[2/5] Building one-dir GUI distribution..." -ForegroundColor Cyan
 & $Python -m PyInstaller --noconfirm --clean --onedir --windowed --noupx `
     --name KeyLens --icon app.ico `
     --add-data "web;web" `
+    --add-data "data;data" `
     --add-data "有效密钥参考;有效密钥参考" `
     --add-data "无效密钥参考;无效密钥参考" `
     app.py
@@ -37,6 +38,7 @@ Write-Host "[3/5] Building single-file portable exe..." -ForegroundColor Cyan
 & $Python -m PyInstaller --noconfirm --clean --onefile --windowed --noupx `
     --name KeyLens-portable --icon app.ico `
     --add-data "web;web" `
+    --add-data "data;data" `
     --add-data "有效密钥参考;有效密钥参考" `
     --add-data "无效密钥参考;无效密钥参考" `
     app.py
