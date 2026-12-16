@@ -18,6 +18,8 @@ from keylens.parser import parse_payload
 from keylens.refs import ReferenceIndex
 from keylens.rename_ops import build_preview
 
+REF_FIXTURES_PRESENT = (ROOT / "有效密钥参考" / "keybox.xml").is_file()
+
 
 def wait_job(job, timeout=30):
     end = time.time() + timeout
@@ -44,6 +46,7 @@ class ModelCatalogTests(unittest.TestCase):
         # A brand-only filename must not invent a model.
         self.assertIsNone(c.infer_from_filename("keybox (3).xml"))
 
+    @unittest.skipUnless(REF_FIXTURES_PRESENT, "reference keybox fixtures are not included in the public source repository")
     def test_model_names_and_detail_evidence(self):
         with tempfile.TemporaryDirectory() as td:
             d = Path(td)
