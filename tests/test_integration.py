@@ -84,7 +84,15 @@ class IntegrationTests(unittest.TestCase):
         vendors = {r["vendor"]["category"] for r in self.job.results}
         self.assertTrue({"xiaomi", "oneplus"}.issubset(vendors))
         statuses = {r["status"]["key"] for r in self.job.results}
-        self.assertTrue({"valid", "format_error"}.issubset(statuses))
+        self.assertIn("format_error", statuses)
+        # The bundled reference keybox is historical: its VBS is orange (or
+        # missing for older samples), so strengthened detection must not say
+        # any orange/missing sample is valid.
+        self.assertFalse(any(r["status"]["key"] == "valid"
+                             and (r.get("verified_boot_state") or {}).get("verdict") != "pass"
+                             for r in self.job.results))
+        self.assertTrue(any((r.get("verified_boot_state") or {}).get("state") == "orange"
+                            for r in self.job.results))
         # The bundled invalid reference sample has aged past its certificate
         # expiry; depending on the local date it is reported as invalid or expired.
         self.assertTrue(statuses & {"invalid", "expired"})
@@ -110,9 +118,10 @@ class IntegrationTests(unittest.TestCase):
         mapping = create_renamed_copies(self.job)
         self.assertEqual(len(mapping["rows"]), len(self.job.results))
         names = [r["new_name"] for r in mapping["rows"]]
-        self.assertTrue(any(n.startswith("小米_") for n in names))
-        self.assertTrue(any(n.startswith("OnePlus_") for n in names))
-        self.assertTrue(any("日期未知_未定" in n or "日期未知" in n for n in names))
+        self.assertTrue(any(n.startswith("小米-") for n in names))
+        self.assertTrue(any(n.startswith("OnePlus-") for n in names))
+        self.assertTrue(all(n.split(".")[0].count("-") >= 2 for n in names))
+        self.assertTrue(any(n.endswith("-orange.xml") for n in names))
         self.assertTrue(any(re.search(r"_\d+\.xml$", n) for n in names))
         for p in self.tmpdir.iterdir():
             self.assertEqual(hashlib.sha256(p.read_bytes()).hexdigest(), self.orig_hashes[p.name])
@@ -127,9 +136,13 @@ class IntegrationTests(unittest.TestCase):
         self.assertTrue(Path(out["path"]).exists())
         with open(out["path"], "r", encoding="utf-8-sig", newline="") as fh:
             rows = list(csv.reader(fh))
-        self.assertIn("密钥编号", rows[0])
-        self.assertIn("剩余/已过期天数", rows[0])
-        self.assertGreaterEqual(len(rows), 2)
+            self.assertIn("密钥编号", rows[0])
+            for col in ("Verified Boot State", "VBS 判定", "Manufacturer", "Certs Issued (30d)",
+                        "System Patch Level", "Form Factor", "Verified Boot Hash"):
+                self.assertIn(col, rows[0])
+            self.assertTrue(all(len(row) == len(rows[0]) for row in rows))
+            self.assertIn("剩余/已过期天数", rows[0])
+            self.assertGreaterEqual(len(rows), 2)
 
 
 @unittest.skipUnless(REF_FIXTURES_PRESENT, "reference keybox fixtures are not included in the public source repository")
@@ -180,6 +193,9 @@ class ServerTests(unittest.TestCase):
         key_id = payload["items"][0]["id"]
         detail = self.call("api/jobs/" + job["id"] + "/detail?key=" + key_id + "&deep=1")["detail"]
         self.assertEqual(len(detail["layers"]), 11)
+        self.assertIn("verified_boot_state", detail)
+        self.assertIn("provisioning_summary", detail)
+        self.assertIn("verified_boot_state", [c["key"] for c in detail["integrity"]["checks"]])
         # rename consumes a JSON body; it must not corrupt the next keep-alive request.
         rename = self.call("api/jobs/" + job["id"] + "/rename", {})
         self.assertTrue(rename["ok"])

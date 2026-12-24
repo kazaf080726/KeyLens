@@ -8,6 +8,7 @@ position/length evidence remains accurate without revealing the scalar.
 from __future__ import annotations
 
 import hashlib
+import json
 import math
 import re
 import unicodedata
@@ -550,14 +551,14 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
             "5": ("供应扩展 map", "AOSP 未定义，需人工确认", "中"),
             "6": ("是否丢失设备", "AOSP CDDL 字段 6", "高"),
             "7": ("系统补丁级别 YYYYMMDD", "AOSP CDDL 字段 7", "高"),
-            "8": ("Verified Boot 状态", "AOSP CDDL 字段 8", "高"),
+            "8": ("Verified Boot State（green=通过；orange=不通过）", "AOSP CDDL 字段 8", "高"),
         }.get(str(key), ("未识别字段", "未知/需人工确认", "低"))
         field_rows.append([f"provisioning[{key}]", f"字段 {key}", _preview(value, 120),
                            len(str(value)), type(value).__name__, meaning, f"{basis}；{conf}"])
         if key == "5" and isinstance(value, dict):
             for sk, sv in value.items():
                 submeaning = {"1": "供应状态（APPROVED/NOT_APPROVED）",
-                              "2": "64-hex 关联哈希（语义未公开）",
+                              "2": "Verified Boot Hash（64-hex，样本扩展字段）",
                               "6": "设备类型（PHONE/TABLET）"}.get(str(sk), "未识别子字段")
                 field_rows.append([f"provisioning[5][{sk}]", f"字段 5.{sk}", _preview(sv, 100),
                                    len(str(sv)), type(sv).__name__, submeaning,
@@ -568,14 +569,36 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
         ["扩展设备哈希 5.2", _preview(result.get("device_hash") or "缺失", 80), "Provisioning 扩展 5.2"],
     ]
     model_match = result.get("model_match") or {}
+    rkp = result.get("provisioning_summary") or {}
+    rkp_boot = rkp.get("verified_boot_state") or {}
+    rkp_fields = [
+        ["Manufacturer", rkp.get("manufacturer") or "未提供", "—", "样本扩展字段 3（AOSP CDDL 未定义）"],
+        ["Certs Issued (30d)", rkp.get("certs_issued_30d") if rkp.get("certs_issued_30d") is not None else "未提供",
+         "—", "AOSP CDDL 字段 1（int，近似值）"],
+        ["System Patch Level", rkp.get("system_patch_level") or "未提供", "—", "AOSP CDDL 字段 7（YYYYMMDD 转 YYYY-MM-DD）"],
+        ["Verified Boot State", rkp_boot.get("state") or "未提供",
+         rkp_boot.get("label") or "未知", "AOSP CDDL 字段 8；当前检测要求 green；orange 不通过"],
+        ["Form Factor", rkp.get("form_factor") or "未提供", "—", "样本扩展字段 5.6（PHONE/TABLET）"],
+        ["Verified Boot Hash", rkp.get("verified_boot_hash") or "未提供", "—", "样本扩展字段 5.2（64-hex）"],
+        ["Raw CBOR Map", result.get("provisioning_summary", {}).get("raw_cbor_map") or {}, "—",
+         "证书扩展 1.3.6.1.4.1.11129.2.1.30 解码后的完整 CBOR map"],
+    ]
+    rkp_table_rows = [
+        [a, json.dumps(b, ensure_ascii=False) if isinstance(b, (dict, list)) else b, c, d]
+        for a, b, c, d in rkp_fields
+    ]
     facts4 = [
         {"label": "XML 元素", "value": str(len(_flatten_elements(doc.xml_meta.get("elements", []))))},
         {"label": "证书链", "value": f"{len(doc.certs)} 张"},
         {"label": "Provisioning 字段", "value": str(len(prov))},
+        {"label": "Verified Boot State", "value": f"{rkp_boot.get('state') or '未提供'} · {rkp_boot.get('label') or '未知'}"},
+        {"label": "Certs Issued (30d)", "value": str(rkp.get("certs_issued_30d")) if rkp.get("certs_issued_30d") is not None else "未提供"},
+        {"label": "System Patch Level", "value": rkp.get("system_patch_level") or "未提供"},
+        {"label": "Form Factor", "value": rkp.get("form_factor") or "未提供"},
         {"label": "DeviceID", "value": doc.device_id or "缺失"},
         {"label": "设备类型", "value": device_type or "未知"},
         {"label": "供应状态", "value": approval or "未知"},
-        {"label": "机型候选（离线库）", "value": (model_match.get("brand", "") + " " + model_match.get("model", "")).strip() if model_match else "未匹配，重命名时可手动选择"},
+        {"label": "机型候选（离线库，仅详情参考）", "value": (model_match.get("brand", "") + " " + model_match.get("model", "")).strip() if model_match else "未匹配"},
         {"label": "机型匹配来源", "value": model_match.get("source", "") if model_match else "未提供"},
         {"label": "根类型", "value": (result.get("root") or {}).get("label", "Unknown")},
         {"label": "安全级别", "value": result.get("security_level") or "未知"},
@@ -615,6 +638,9 @@ def build_layers(doc: ParsedDoc, result: Dict[str, Any], *, deep: bool = False) 
                 ext.get("value_hex_preview") or "",
             ])
     tables4 = [
+        {"title": "RKP Provisioning 关键字段", "columns": ["字段", "值", "判定", "依据"],
+         "rows": rkp_table_rows,
+         "note": "当前检测要求 Verified Boot State=green：green 通过，orange 不通过；缺失/无法识别标为未知。Raw CBOR Map 为完整未删节内容。"},
         {"title": "原始分段与起止位置", "columns": ["段", "起止字符偏移", "长度", "编码", "原始值摘要", "说明"],
          "rows": segment_rows, "note": "偏移基于原始文本（0 开始）；私钥段只显示脱敏摘要。"},
         {"title": "字段/分段总表", "columns": ["位置", "字段/段", "原始值/摘要", "长度", "编码/类型", "可能含义", "判断依据/置信度"],

@@ -3,6 +3,7 @@
 > 零第三方依赖的 Android keybox 归属与有效性深度解析工具。每次启动必须显式选择
 > **本地版（严格零远程请求）** 或 **联网版（本地校验 + Google 官方吊销查询）**。
 > 面向 Google / OnePlus / 小米及其他品牌，支持批量导入、L0–L10 分层拆解、
+> RKP Provisioning 全字段解剖、**Verified Boot State green 才通过 / orange 不通过**、
 > 本地日期过期判断、主备密钥建议、自动分类、全批次重命名预览/原地或副本执行与多格式导出。
 >
 > 开源仓库：<https://github.com/kazaf080726/KeyLens>
@@ -165,12 +166,16 @@ KeyBox解剖工具/
 | `1` | 近 30 天签发证书数（近似） | AOSP CDDL；数值异常高会作为风险提示 |
 | `3` | 设备厂商字符串（Google/OnePlus/Xiaomi/…） | **非 AOSP 标准字段**；按样本一致性推断，UI 标“需人工确认” |
 | `4` | 已验证的证明实体（STRONG_BOX/TEE） | AOSP CDDL；样本缺失时标未知 |
-| `5` | 厂商/供应扩展 map：`5.1` 供应状态、`5.2` 64-hex 关联哈希、`5.6` 设备类型 | **非 AOSP 标准字段**；只作证据，不编造官方含义 |
+| `5` | 厂商/供应扩展 map：`5.1` 供应状态、`5.2` Verified Boot Hash（64-hex）、`5.6` Form Factor | **非 AOSP 标准字段**；只作证据，不编造官方含义 |
 | `6` | 设备是否被报告丢失 | AOSP CDDL |
 | `7` | **系统安全补丁级别**，格式 `YYYYMMDD` | AOSP CDDL；**不是密钥到期日** |
-| `8` | 供应时 Verified Boot 状态（green/yellow/orange/red） | AOSP CDDL；`orange` 官方语义为 bootloader 已解锁，会提示风险 |
+| `8` | 供应时 Verified Boot State（green/yellow/orange/red） | AOSP CDDL；**当前检测要求 green：green=通过，orange=不通过**；yellow/red 也不通过；缺失=未知 |
 
 AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/attestation>
+
+详情页的 **RKP Provisioning 信息** 卡片会逐项显示：`Manufacturer`、`Certs Issued (30d)`、
+`System Patch Level`、`Verified Boot State`、`Form Factor`、`Verified Boot Hash`、
+`Raw CBOR Map`（完整 JSON 展开）。总览表新增 Verified Boot State 列与筛选器。
 
 工具绝不把“证书由 Google CA 签发”误当成“设备厂商是 Google”。`Google LLC`
 在这里是证书链 CA，品牌归属看扩展字段 `3` 或明确证据。
@@ -197,7 +202,7 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 
 - 严格区分 Google、OnePlus、Xiaomi；
 - 在筛选器中提供 **“Google / OnePlus 合并视图”**，只用于把两个品牌放一起查看；
-- 重命名文件名按实际厂商分开：`Google_...xml` 与 `OnePlus_...xml`，不合并；
+- 重命名文件名按实际厂商分开：`Google-...xml` 与 `OnePlus-...xml`，不合并；
 - **不会**把 Google One 套餐资格、OnePlus 设备或 Google 账号状态混为一谈；
 - 不声称能从 keybox 中看出“Google One Plus 订阅资格”——该信息无法离线确认。
 
@@ -236,13 +241,14 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 2. **密码学**：私钥↔叶证书公钥匹配、逐环 ECDSA/RSA 验签、根证书自签名；
 3. **根类型**：Google / AOSP EC / AOSP RSA / Knox / Unknown；Unknown 不推荐作主密钥；
 4. **时间**：按本机时钟逐张检查 notBefore/notAfter；
-5. **供应元数据**：`APPROVED/NOT_APPROVED`、设备类型、Verified Boot、签发量；
+5. **供应元数据**：`APPROVED/NOT_APPROVED`、设备类型、Verified Boot State（**必须 green 才通过；orange 不通过；缺失/无法识别为未知**）、签发量；
 6. **参考证据**：与有效/无效参考的结构相似度、完全一致样本、标签冲突；
 7. **吊销状态**：本地版只读缓存/未知；联网版为未吊销/已吊销/查询失败/使用缓存。
 
 综合结论只使用以下中文状态：
 
-- **有效**：本地硬检查通过、在有效期内、供应状态 APPROVED；标注本地/联网吊销范围。
+- **有效**：本地硬检查通过、在有效期内、Verified Boot State=green、供应状态 APPROVED；标注本地/联网吊销范围。
+- **无效（VBS 不通过）**：Verified Boot State=orange（或 yellow/red）即判为不通过，不再作为有效/主备候选。
 - **已吊销**：联网版命中 `REVOKED`/`SUSPENDED`（原始状态保留）；本地缓存命中只作强负面/展示。
 - **无效**：私钥不匹配、链验签失败、供应状态明确未通过且与无效参考一致等。
 - **已过期**：叶证书 notAfter 已过本机当前时间。
@@ -318,23 +324,22 @@ AOSP 参考文档：<https://source.android.com/docs/security/features/keystore/
 ### 离线机型库
 - `data/device_models.json`：约 **41,900** 条手机/平板机型、约 **3,700** 个品牌（含国内/海外版本与代号别名）；
 - 来源：androidtrackers/certified-android-devices（MIT）+ KHwang9883/MobileModels（CC BY-NC-SA 4.0，详见 `data/README.md` 与 `MODEL_DATA_LICENSE.md`）；
-- 运行时不联网；重命名预览支持按品牌/机型/代号搜索、地区/手机或平板筛选、单条或批量设置；
-- keybox 通常没有营销机型字段：只有显式字段或文件名可匹配时才自动填，否则显示“机型未知”，由用户手动选择；不会根据 DeviceID 猜测；
-- 机型库只提供名称选择，不能证明设备实际机型；文件名中的机型是标签，不是设备实测结论。
+- 运行时不联网；机型库仍在详情页提供候选，但**不参与新文件名**，也不会证明设备实际机型或作为设备实测结论。
 
 ### 重命名（全批次完成后）
-- **时序硬性**：批量导入 → 逐密钥深度解析 → 全批次主备分组 → 预览 → 用户选择方式 → 执行；导入/解析中不改名。
-- 格式：`[厂商]_[机型]_[到期日期]_[主/备/候选/未定]` + 原扩展名，例如
-  `Google_Pixel 9 Pro_2026-12-31_主.xml`、`OnePlus_13_2026-11-20_备.xml`、
-  `华为_Mate 70 Pro_2026-06-15_主.xml`、`小米_15 Pro_2026-06-15_候选.xml`、
-  `未知_机型未知_日期未知_未定.xml`；
-- 厂商标签：Google / OnePlus / 小米 / 华为 / 荣耀 / OPPO / vivo / 三星 / 其他 / 未知（型号库中的实际品牌优先）；Google 与 OnePlus 不合并；日期统一 `YYYY-MM-DD`；
-- 机型未知时写“机型未知”；可选“设为机型未知”，不强行猜测；
-- 预览不创建目录、不复制、不改名；显示总数、重名数、未知日期/厂商数、未定项；
+- **时序硬性**：批量导入 → 逐密钥深度解析 → 全批次分析完成 → 预览 → 用户选择方式 → 执行；导入/解析中不改名。
+- 格式（v1.3.0 新规则）：**`[厂商]-[日期]-[Verified Boot State]`** + 原扩展名，例如
+  `OnePlus-2025-08-01-green.xml`、`Xiaomi-2026-11-01-orange.xml`、`未知-日期未知-未提供.xml`；
+- 日期取 RKP Provisioning 的 **System Patch Level**（map[7]，`YYYYMMDD` 显示为 `YYYY-MM-DD`）；
+  旧证书没有 map[7] 时回退叶证书到期日期，仍无则写“日期未知”；
+- Verified Boot State 取 map[8] 原值：`green`（通过）/ `orange`（不通过）/ `yellow` / `red`；
+  缺失或无法识别写“未提供”，不当作通过；
+- 厂商标签：Google / OnePlus / 小米 / 其他 / 未知；Google 与 OnePlus 不合并；机型与主备角色不再参与文件名；
+- 预览不创建目录、不复制、不改名；显示总数、重名数、VBS 通过/不通过/未知、未知日期/厂商数、未定项；
 - 必须显式选择 **复制副本** 或 **直接更改原文件**；关闭/未选择不会执行；
 - 原地模式需二次确认并生成轻量备份清单；上传/粘贴输入和单文件多 keybox 标为“未定”，不强行拆原地；
 - 副本默认输出 `重命名输出/<任务ID>/`，可填写本机目录；原文件保持不变；
-- 支持勾选部分密钥、角色筛选与搜索；重名追加 `_2`、`_3`，排他写入不覆盖；
+- 支持勾选部分密钥、按 Verified Boot State 筛选与搜索；重名追加 `_2`、`_3`，排他写入不覆盖；
 - 输出进度、成功/失败计数、完整映射表；支持 CSV / JSON / Markdown 下载；
 - 失败项逐条记录，不中断其他项；重命名不重新解析、不联网查询。
 
@@ -450,8 +455,10 @@ CSV 主要列（中文）：密钥编号、**运行模式**、来源名称、厂
 A：总览保留全部密钥并按状态分类；无效/过期不会从批次中消失，方便追溯和映射。
 
 **Q：为什么状态是“未知/需人工确认”，不是“有效”？**
-A：常见原因：供应状态 NOT_APPROVED 与有效参考冲突、缺少字段、设备类型未知、参考标签冲突、
-根证书不在本地参考信任锚中。点开 L5/L9/L10 可看具体原因。
+A：常见原因：未提供 Verified Boot State（字段 8）或无法识别、供应状态 NOT_APPROVED 与有效参考冲突、缺少字段、设备类型未知、参考标签冲突、根证书不在本地参考信任锚中。点开 RKP Provisioning 卡片与 L5/L9/L10 可看具体原因。
+
+**Q：为什么 Verified Boot State = orange 直接判无效？**
+A：当前检测已加强：字段 8 只有 **green 通过**；**orange 不通过**，yellow/red 也不通过，缺失/无法识别为未知。orange 在 AOSP 中表示供应时 Bootloader 已解锁。它是证书签发时的供应记录，不等于当前开机状态。
 
 **Q：为什么字段 7 的日期不是到期日？**
 A：AOSP 明确字段 7 是系统安全补丁级别（YYYYMMDD），不是密钥到期日。到期只看
@@ -462,13 +469,13 @@ A：本地版不会。服务绑定 127.0.0.1，页面与 API 全部本地；本�
 联网版只发送一个无内容的 GET 到 Google 官方吊销列表，不发送 keybox 内容；模式页会明确提示。
 你可以用本地版断网运行，或检查会话的 network_events/缓存时间验证。
 
-**Q：重命名会覆盖原文件吗？**
-A：默认“复制副本”不会；只有明确选择“直接更改原文件”并二次确认，才会修改原文件名，且同名目标会被拒绝覆盖。
+**Q：重命名会覆盖原文件吗？新的文件名是什么？**
+A：默认“复制副本”不会；只有明确选择“直接更改原文件”并二次确认，才会修改原文件名，且同名目标会被拒绝覆盖。v1.3.0 文件名格式为 `厂商-日期-Verified Boot State.xml`，例如 `OnePlus-2025-08-01-green.xml`；日期取 System Patch Level（map[7]），缺失时回退证书到期日期，缺失状态写“未提供”。
 
 **Q：怎么验证工具本身？**
-A：运行 `python -m unittest discover -s tests -v`。公开源码不含真实参考库，依赖参考样本的测试会自动 skip；放入自己的参考目录后可完整运行。当前本机 **35 个测试**，覆盖 DER/X.509/
+A：运行 `python -m unittest discover -s tests -v`。公开源码不含真实参考库，依赖参考样本的测试会自动 skip；放入自己的参考目录后可完整运行。当前本机 **39 个测试**，覆盖 DER/X.509/
 ECDSA/RSA 验签、Attestation 扩展、CBOR、日期规则、参考降级、混合批处理、重复/损坏隔离、
-离线机型库/自动与手动机型、重命名预览/原地/副本/部分选择/不覆盖、逐证书摘要、CSV 中文表头、HTTP 端到端、强制模式门、本地零网络、吊销四状态/缓存/查询失败。
+Verified Boot State green/orange/缺失、RKP Provisioning 字段、离线机型库、新命名规则、重命名预览/原地/副本/部分选择/不覆盖、逐证书摘要、CSV 中文表头、HTTP 端到端、强制模式门、本地零网络、吊销四状态/缓存/查询失败。
 
 ---
 
@@ -578,12 +585,12 @@ Desktop/KeyLens 完整版（含参考库，勿外发）/KeyLens-完整版.exe
 
 ### 16.4 发布校验
 
-当前构建（v1.2.0）：
+当前构建（v1.3.0）：
 
 | 文件 | 大小 | SHA-256 |
 |---|---|---|
-| `KeyLens-windows-x64-public.zip` | 11.82 MiB | `9447f0fd490ee7aaa136602ce42a307d1e42df0380b7ce28216a411a6dd228a6` |
-| `KeyLens-portable-public.exe` | 11.61 MiB | `fe31d2946654e38a37323f1de2f8e6500423c43d6ebe6361fb477d3accfa6083` |
+| `KeyLens-windows-x64-public.zip` | 11.92 MiB | `74b1ac3c899ae92147e8ae3bca90840b78b63b19bd998e63367aff3ba488ed39` |
+| `KeyLens-portable-public.exe` | 11.71 MiB | `e701e22a743b023f1d87594006f8389a746c3595b2facdbe1847e04a601666b6` |
 
 已验证：GUI 子系统（无控制台）、首次启动模式门、428 强制门、本地版任务、联网版
 官方吊销查询与缓存写入、外部参考优先、内置参考回退、多线程批量、无自我复制进程。

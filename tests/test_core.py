@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import copy
 import tempfile
 import unittest
 from datetime import datetime, timedelta, timezone
@@ -77,11 +78,33 @@ class CoreTests(unittest.TestCase):
 
     def test_vendor_and_status(self):
         now = datetime(2026, 12, 11, 1, 30, tzinfo=timezone(timedelta(hours=8)))
-        valid = analyze_document(self.valid_doc, self.ref, now)
-        self.assertEqual(valid["vendor"]["category"], "xiaomi")
+        orange = analyze_document(self.valid_doc, self.ref, now)
+        self.assertEqual(orange["vendor"]["category"], "xiaomi")
+        self.assertEqual(orange["status"]["key"], "invalid")
+        self.assertEqual(orange["verified_boot_state"]["state"], "orange")
+        self.assertEqual(orange["verified_boot_state"]["verdict"], "fail")
+        self.assertEqual(orange["expiry"]["expiry_date"], "2026-12-22")
+        self.assertEqual(len(orange["layers"]), 11)
+        # Make the decoded provisioning map green in memory to exercise the
+        # current pass path without changing the certificate fixture.
+        green_doc = copy.deepcopy(self.valid_doc)
+        green_doc.provisioning["8"] = "green"
+        valid = analyze_document(green_doc, self.ref, now)
         self.assertEqual(valid["status"]["key"], "valid")
-        self.assertEqual(valid["expiry"]["expiry_date"], "2026-12-22")
-        self.assertEqual(len(valid["layers"]), 11)
+        self.assertTrue(valid["usage"]["eligible"])
+        self.assertEqual(valid["verified_boot_state"]["verdict"], "pass")
+        self.assertEqual(valid["provisioning_summary"]["system_patch_level"], "2026-11-01")
+        self.assertEqual(valid["provisioning_summary"]["certs_issued_30d"], 2)
+        self.assertEqual(valid["provisioning_summary"]["verified_boot_hash"][:8], "79a2d5f2")
+        missing = copy.deepcopy(self.valid_doc)
+        missing.provisioning.pop("8", None)
+        no_vbs = analyze_document(missing, self.ref, now)
+        self.assertEqual(no_vbs["status"]["key"], "unknown")
+        self.assertIn("Verified Boot State", no_vbs["status"]["reason"])
+        self.assertFalse(no_vbs["usage"]["eligible"])
+        yellow = copy.deepcopy(self.valid_doc)
+        yellow.provisioning["8"] = "yellow"
+        self.assertEqual(analyze_document(yellow, self.ref, now)["status"]["key"], "invalid")
         invalid = analyze_document(self.invalid_doc, self.ref, now)
         self.assertEqual(invalid["status"]["key"], "invalid")
         # OnePlus sample
@@ -116,7 +139,9 @@ class CoreTests(unittest.TestCase):
             self.assertFalse(idx.available)
             self.assertTrue(idx.warnings)
             now = datetime(2026, 12, 11, 1, 30, tzinfo=timezone(timedelta(hours=8)))
-            result = analyze_document(self.valid_doc, idx, now)
+            green = copy.deepcopy(self.valid_doc)
+            green.provisioning["8"] = "green"
+            result = analyze_document(green, idx, now)
             self.assertIn(result["status"]["key"], ("valid", "unknown"))
             self.assertTrue(any("不联网" in x for x in result["unknowns"]))
 
@@ -165,8 +190,10 @@ class CoreTests(unittest.TestCase):
         self.assertEqual(sanitize_component("Google/One:Plus?"), "Google_One_Plus")
         self.assertEqual(sanitize_component("CON"), "_CON")
         result = {"vendor": {"filename_name": "Xiaomi"},
-                  "date_info": {"adopted_expiry": {"iso_date": "2026-12-22"}}}
-        self.assertEqual(new_basename(result, ".xml"), "Xiaomi+2026-12-22.xml")
+                  "date_info": {"adopted_expiry": {"iso_date": "2026-12-22"}},
+                  "provisioning_summary": {"system_patch_level": "2026-11-01",
+                                           "verified_boot_state": {"state": "orange"}}}
+        self.assertEqual(new_basename(result, ".xml"), "Xiaomi-2026-11-01-orange.xml")
 
 
 if __name__ == "__main__":

@@ -16,6 +16,7 @@ from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 ROOT = Path(__file__).resolve().parent.parent
 from . import paths
+from .provisioning import filename_boot_state, filename_date
 
 RENAME_ROOT = paths.data_path("重命名输出")
 WINDOWS_RESERVED = {
@@ -54,11 +55,12 @@ def vendor_name_of(result: Dict[str, Any]) -> str:
 
 def new_basename(result: Dict[str, Any], extension: str = ".xml") -> str:
     vendor = vendor_name_of(result)
-    date = expiry_date_of(result) or "日期未知"
+    date = filename_date(result)[0] or "日期未知"
+    boot = filename_boot_state(result)
     ext = extension or ".dat"
     if not ext.startswith("."):
         ext = "." + ext
-    return f"{vendor}+{date}{ext}"
+    return f"{vendor}-{date}-{boot}{ext}"
 
 
 def _safe_extension(source_name: str, result: Dict[str, Any]) -> str:

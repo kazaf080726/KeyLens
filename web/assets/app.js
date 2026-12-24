@@ -90,7 +90,7 @@ const state = {
   referenceWarnings: [],
   files: [],
   paths: [],
-  filters: { search: "", status: "", vendor: "", role: "", group: "none", quick: null, revocation: "" },
+  filters: { search: "", status: "", vbs: "", vendor: "", role: "", group: "none", quick: null, revocation: "" },
   sort: { key: "index", dir: 1 },
   page: 1,
   pageSize: 50,
@@ -237,6 +237,21 @@ function integrityPill(r) {
   const complete = r?.integrity?.complete;
   const label = r?.integrity?.label || "未知";
   return `<span class="integrity-pill ${complete ? "integrity-pill--ok" : "integrity-pill--warn"}">${complete ? "✓" : "!"} ${esc(label)}</span>`;
+}
+function vbsPill(info) {
+  const b = info || {};
+  const state = b.state || "未提供";
+  const verdict = b.verdict || "unknown";
+  const tone = verdict === "pass" ? "good" : verdict === "fail" ? "bad" : "unknown";
+  const iconName = verdict === "pass" ? "check" : verdict === "fail" ? "x" : "help";
+  return `<span class="status-pill status-pill--${tone} vbs-pill" title="${attr(b.reason || b.meaning || "")}">${icon(iconName)}${esc(state)} · ${esc(b.label || "未知")}</span>`;
+}
+function vbsBucket(info) {
+  const state = info?.state;
+  if (state === "green") return "green";
+  if (state === "orange") return "orange";
+  if (!state) return "missing";
+  return "other";
 }
 
 /* ------------------------------------------------------------------ settings */
@@ -495,7 +510,7 @@ async function clearCurrentRecords(auto = false) {
   if (state.renamePollTimer) { clearTimeout(state.renamePollTimer); state.renamePollTimer = null; }
   state.selectedId = null;
   state.lastJobId = null;
-  state.filters = { search: "", status: "", vendor: "", role: "", group: "none", quick: null, revocation: "" };
+  state.filters = { search: "", status: "", vbs: "", vendor: "", role: "", group: "none", quick: null, revocation: "" };
   state.page = 1;
   state.sort = { key: "index", dir: 1 };
   state.detail = null;
@@ -503,6 +518,7 @@ async function clearCurrentRecords(auto = false) {
   byId("progressPanel").classList.add("hidden");
   byId("searchInput").value = "";
   byId("statusFilter").value = "";
+  byId("vbsFilter").value = "";
   byId("vendorFilter").value = "";
   byId("roleFilter").value = "";
   byId("groupBy").value = "none";
@@ -751,7 +767,7 @@ function bindUI() {
   byId("renameCancelBtn").addEventListener("click", closeRenameDialog);
   byId("renameRoot").addEventListener("click", e => { if (e.target === byId("renameRoot")) closeRenameDialog(); });
   byId("renameSearch").addEventListener("input", renderRenameDialog);
-  byId("renameRoleFilter").addEventListener("change", renderRenameDialog);
+  byId("renameVbsFilter").addEventListener("change", renderRenameDialog);
   byId("renameShowAllBtn").addEventListener("click", () => { state.renameShowAll = !state.renameShowAll; renderRenameDialog(); });
   byId("renameSelectAll").addEventListener("change", e => {
     const rows = renameDialogVisibleRows().filter(r => r.status !== "blocked");
@@ -771,14 +787,6 @@ function bindUI() {
     refreshRenameMode(mode);
   }));
   byId("renameExecuteBtn").addEventListener("click", executeRename);
-  byId("renameSetModelBtn").addEventListener("click", () => {
-    if (!state.renameSelected.size) { toast("请先勾选要设置机型的密钥", "warn"); return; }
-    openModelPicker([...state.renameSelected]);
-  });
-  byId("renameDialogRows").addEventListener("click", e => {
-    const btn = e.target.closest("[data-model-row]");
-    if (btn) openModelPicker([btn.dataset.modelRow]);
-  });
   byId("modelCloseBtn").addEventListener("click", closeModelPicker);
   byId("modelCancelBtn").addEventListener("click", closeModelPicker);
   byId("modelBackdrop").addEventListener("click", closeModelPicker);
@@ -820,6 +828,7 @@ function bindUI() {
   // table
   byId("searchInput").addEventListener("input", e => { state.filters.search = e.target.value.trim().toLowerCase(); state.page = 1; renderTable(); });
   byId("statusFilter").addEventListener("change", e => { state.filters.status = e.target.value; state.page = 1; renderTable(); });
+  byId("vbsFilter").addEventListener("change", e => { state.filters.vbs = e.target.value; state.page = 1; renderTable(); });
   byId("vendorFilter").addEventListener("change", e => { state.filters.vendor = e.target.value; state.page = 1; renderTable(); });
   byId("roleFilter").addEventListener("change", e => { state.filters.role = e.target.value; state.page = 1; renderTable(); });
   byId("revocationFilter").addEventListener("change", e => { state.filters.revocation = e.target.value; state.page = 1; renderTable(); });
@@ -1249,6 +1258,7 @@ function getFiltered() {
   let rows = state.results.slice();
   const f = state.filters;
   if (f.status) rows = rows.filter(r => r.status?.key === f.status);
+  if (f.vbs) rows = rows.filter(r => vbsBucket(r.verified_boot_state) === f.vbs);
   if (f.vendor === "google-oneplus") rows = rows.filter(r => ["google", "oneplus"].includes(r.vendor?.category));
   else if (f.vendor) rows = rows.filter(r => r.vendor?.category === f.vendor);
   if (f.revocation) rows = rows.filter(r => {
@@ -1264,6 +1274,7 @@ function getFiltered() {
   if (f.search) {
     const q = f.search;
     rows = rows.filter(r => [r.id, r.vendor?.display, r.status?.label, r.one_line, r.device_id, r.device_type,
+      r.verified_boot_state?.state, r.verified_boot_state?.label, r.provisioning_summary?.system_patch_level,
       (r.anomalies || []).join(" "), (r.unknowns || []).join(" "), (r.recommendation?.role || "")]
       .join(" ").toLowerCase().includes(q));
   }
@@ -1281,6 +1292,7 @@ function getFiltered() {
       case "id": return r.id;
       case "vendor": return r.vendor?.display || "";
       case "status": return ["valid", "unknown", "not_started", "expired", "invalid", "format_error"].indexOf(r.status?.key);
+      case "vbs": return ["green", "yellow", "red", "orange"].includes(r.verified_boot_state?.state) ? ["green", "yellow", "red", "orange"].indexOf(r.verified_boot_state.state) : 9;
       case "expiry": return dateValue(r) || "9999-99-99";
       case "days": return daysValue(r);
       case "integrity": return r.integrity?.complete ? 1 : 0;
@@ -1318,7 +1330,7 @@ function renderTable() {
       if (state.filters.group !== "none") {
         const g = groupValue(r, state.filters.group);
         if (g !== lastGroup) {
-          html += `<tr class="group-row"><td colspan="11">${esc(g)}</td></tr>`;
+          html += `<tr class="group-row"><td colspan="12">${esc(g)}</td></tr>`;
           lastGroup = g;
         }
       }
@@ -1368,6 +1380,7 @@ function tableRow(r, index) {
     <td><span class="key-id">${esc(r.id)}</span><div class="vendor-sub">${r.duplicate ? "重复" : "K" + String(r.index || 0).padStart(4, "0")}</div></td>
     <td><div class="vendor-cell"><span class="vendor-dot"></span><div><div class="vendor-name">${esc(v.display || "未知")}</div><div class="vendor-sub">${esc(v.market_group || "")}</div></div></div></td>
     <td>${statusPill(r.status)}</td>
+    <td>${vbsPill(r.verified_boot_state)}</td>
     <td class="date-cell">${esc(date || "未知")}<small>${esc(r.expiry?.phase === "valid" ? "本机日期判定" : expire)}</small></td>
     <td class="date-cell">${esc(expire)}<small>${esc(date ? "YYYY-MM-DD" : "")}</small></td>
     <td>${integrityPill(r)}</td>
@@ -1427,6 +1440,7 @@ function renderCategories() {
   const cards = [
     ["厂商分布", "vendor", cats.vendor || {}],
     ["状态分布", "status", cats.status || {}],
+    ["Verified Boot State", "vbs", cats.vbs || {}],
     ["设备类型", "device", cats.device || {}],
     ["主备建议", "role", cats.role || {}],
     ["异常标记", "anomaly", cats.anomaly || {}],
@@ -1460,6 +1474,12 @@ function applyCategoryFilter(type, value) {
     const found = state.results.find(r => (r.status?.label || "未知") === value);
     byId("statusFilter").value = found?.status?.key || "";
     state.filters.status = found?.status?.key || "";
+  } else if (type === "vbs") {
+    const found = state.results.find(r => ((r.verified_boot_state?.state) || "未提供") === value);
+    const stateKey = found?.verified_boot_state?.state;
+    const bucket = stateKey === "green" ? "green" : stateKey === "orange" ? "orange" : stateKey ? "other" : "missing";
+    byId("vbsFilter").value = bucket;
+    state.filters.vbs = bucket;
   } else if (type === "role") {
     byId("roleFilter").value = value;
     state.filters.role = value;
@@ -1531,7 +1551,8 @@ function renderRenameStats(preview) {
   if (!el) return;
   el.innerHTML = [
     ["总数", st.total || 0], ["可原地", st.inplace_eligible || 0], ["仅副本", st.inplace_blocked || 0],
-    ["重名", st.collisions || 0], ["机型未知", st.unknown_model || 0],
+    ["重名", st.collisions || 0], ["VBS green · 通过", st.vbs_green || 0],
+    ["VBS 不通过", (st.vbs_orange || 0) + (st.vbs_other || 0)], ["VBS 未知", st.vbs_unknown || 0],
     ["日期未知", st.unknown_date || 0], ["厂商未知", st.unknown_vendor || 0],
   ].map(([k, v]) => `<span class="rename-stat">${esc(k)}<b>${esc(v)}</b></span>`).join("");
 }
@@ -1543,7 +1564,8 @@ function renderRenameMapping() {
   const rows = (m.rows || []).map(r => `<tr>
     <td>${esc(r.id)}</td>
     <td><span class="mapping-old">${esc(r.original || r.source_name || "—")}</span>${r.source_path ? `<div class="mapping-path">${esc(r.source_path)}</div>` : ""}</td>
-    <td><span>${esc(r.model || "机型未知")}</span><div class="mapping-path">${esc(r.model_source === "manual" ? "手动" : r.model_source === "auto" ? "自动" : "")}${r.vendor_conflict ? " · 与密钥厂商不一致" : ""}</div></td>
+    <td><span>${esc(r.date || "日期未知")}</span><div class="mapping-path">${esc(r.date_basis || "")}</div></td>
+    <td>${vbsPill({ state: r.verified_boot_state, label: r.verified_boot_label, tone: r.verified_boot_tone, verdict: r.verified_boot_verdict })}</td>
     <td><span class="mapping-new">${esc(r.new_name || "—")}</span><div class="mapping-path">${esc(r.new_path || "")}</div></td>
     <td>${renameStatusPill(r.status)}</td>
     <td>${esc(r.reason || "")}</td>
@@ -1559,7 +1581,7 @@ function renderRenameMapping() {
       <button class="btn btn--small btn--ghost" data-mapfmt="md" type="button">${icon("download")} Markdown</button>
     </div></div>
     <div class="rename-stats">${["total","success","failed","blocked"].map(k => `<span class="rename-stat">${esc({total:"总数",success:"成功",failed:"失败",blocked:"未定"}[k])}<b>${esc(m.stats?.[k] ?? 0)}</b></span>`).join("")}</div>
-    <div class="mapping-table-wrap"><table class="mapping-table"><thead><tr><th>编号</th><th>原路径</th><th>机型</th><th>新路径</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+    <div class="mapping-table-wrap"><table class="mapping-table"><thead><tr><th>编号</th><th>原路径</th><th>日期</th><th>Verified Boot State</th><th>新路径</th><th>状态</th><th>原因</th></tr></thead><tbody>${rows}</tbody></table></div>`;
   renderIcons(box);
   box.querySelectorAll("[data-mapfmt]").forEach(btn => btn.addEventListener("click", async () => {
     if (!taskId) return;
@@ -1609,10 +1631,11 @@ function renameDialogRowsAll() {
 
 function renameDialogVisibleRows() {
   const q = (byId("renameSearch")?.value || "").trim().toLowerCase();
-  const role = byId("renameRoleFilter")?.value || "";
+  const vbs = byId("renameVbsFilter")?.value || "";
   let rows = renameDialogRowsAll();
-  if (role) rows = rows.filter(r => r.role === role);
-  if (q) rows = rows.filter(r => [r.id, r.source_name, r.model, r.new_name, r.vendor, r.role, r.problem].join(" ").toLowerCase().includes(q));
+  if (vbs) rows = rows.filter(r => vbsBucket({ state: r.verified_boot_state }) === vbs);
+  if (q) rows = rows.filter(r => [r.id, r.source_name, r.date, r.date_basis, r.new_name, r.vendor,
+    r.verified_boot_state, r.verified_boot_label, r.problem].join(" ").toLowerCase().includes(q));
   return rows;
 }
 
@@ -1623,7 +1646,8 @@ function renderRenameDialog() {
   byId("renameDialogStats").innerHTML = [
     ["总数", st.total || 0], ["已选", state.renameSelected.size], ["可原地", st.inplace_eligible || 0],
     ["仅副本", st.inplace_blocked || 0], ["重名", st.collisions || 0],
-    ["机型未知", st.unknown_model || 0], ["日期未知", st.unknown_date || 0],
+    ["VBS 通过", st.vbs_green || 0], ["VBS 不通过", (st.vbs_orange || 0) + (st.vbs_other || 0)],
+    ["VBS 未知", st.vbs_unknown || 0], ["日期未知", st.unknown_date || 0],
     ["厂商未知", st.unknown_vendor || 0], ["未定", st.blocked || 0],
   ].map(([k, v]) => `<span class="rename-stat">${esc(k)}<b>${esc(v)}</b></span>`).join("");
   byId("renameCopyDir").value = p.copy_dir || "";
@@ -1646,7 +1670,7 @@ function renderRenameDialog() {
   const mode = document.querySelector('input[name="renameMode"]:checked')?.value || "";
   byId("renameCopyDirWrap").classList.toggle("hidden", mode !== "copy");
   const modelInfo = state.modelInfo;
-  byId("renameModelInfo").textContent = `机型来自离线型号库${modelInfo ? `（${modelInfo.count} 条 / ${modelInfo.brand_count} 个品牌）` : ""}；自动匹配不到时显示“机型未知”，可在机型列点击选择，或批量设置选中项。`;
+  byId("renameModelInfo").textContent = `文件名只使用 厂商-日期-Verified Boot State。System Patch Level 来自 map[7]，缺失时回退叶证书到期日期；VBS 来自 map[8]：green 通过，orange 不通过。${modelInfo ? `离线机型库（${modelInfo.count} 条 / ${modelInfo.brand_count} 个品牌）仅用于详情参考，不参与命名。` : ""}`;
   const rows = renameDialogVisibleRows();
   const shown = state.renameShowAll ? rows : rows.slice(0, 20);
   byId("renameDialogRows").innerHTML = shown.map(r => {
@@ -1655,9 +1679,9 @@ function renderRenameDialog() {
     return `<tr class="${blocked ? "is-blocked" : ""}">
       <td><input type="checkbox" data-rename-id="${attr(r.id)}" ${checked ? "checked" : ""} ${blocked ? "disabled" : ""} aria-label="选择 ${attr(r.id)}"></td>
       <td><span>${esc(r.source_name || "—")}</span><span class="rename-path">${esc(r.source_path || "无本地原文件")}</span></td>
-      <td><button class="btn btn--small btn--ghost model-cell-btn" data-model-row="${attr(r.id)}" type="button">${esc(r.model || "机型未知")}${r.model_source === "auto" ? '<span class="model-source-tag">自动</span>' : r.model_source === "manual" ? '<span class="model-source-tag">手动</span>' : ""}</button></td>
+      <td><span>${esc(r.date || "日期未知")}</span><span class="rename-path">${esc(r.date_basis || "")}</span></td>
+      <td>${vbsPill({ state: r.verified_boot_state, label: r.verified_boot_label, tone: r.verified_boot_tone, verdict: r.verified_boot_verdict })}</td>
       <td><span>${esc(r.new_name || "—")}</span><span class="rename-path">${esc(r.new_path || "")}</span></td>
-      <td>${esc(r.role)}</td>
       <td>${blocked ? renameStatusPill("未定") : (r.status === "same" ? renameStatusPill("无需改名") : renameStatusPill("待执行"))}${r.problem ? `<div class="rename-path">${esc(r.problem)}</div>` : ""}</td>
     </tr>`;
   }).join("");
@@ -1673,7 +1697,7 @@ function openRenameDialog() {
   if (!state.renamePreview) return;
   loadModelInfo();
   byId("renameSearch").value = "";
-  byId("renameRoleFilter").value = "";
+  byId("renameVbsFilter").value = "";
   document.querySelectorAll('input[name="renameMode"]').forEach(r => { r.checked = false; });
   byId("renameProgress").classList.add("hidden");
   byId("renameExecuteBtn").disabled = true;
@@ -2047,6 +2071,7 @@ function renderDetail() {
     <span class="role-pill">${icon("cpu")}${esc(d.device_type || "设备类型未知")}</span>
     <span class="role-pill">${icon("clock")}${esc(date)} · ${esc(d.expiry?.display || "日期未知")}</span>
     <span class="role-pill">${icon("shield")}${esc(d.integrity?.label || "完整性未知")}</span>
+    ${vbsPill(d.verified_boot_state)}
     <span class="role-pill">${icon(d.mode === "online" ? "globe" : "lock")}${esc(d.mode_label || "本地版")}</span>
     ${revocationPill(d.revocation)}
     ${rolePill(d.recommendation?.role)}`;
@@ -2067,7 +2092,7 @@ function renderDetail() {
     ? new Set(state.detailOpenIds)
     : new Set(defaultOpen.filter(Boolean));
   const deepHtml = d.mode === "online" ? onlineDeepCard(d) : "";
-  byId("layerStack").innerHTML = deviceDetailCard(d) + deepHtml + layers.map(l => layerCard(l, openIds.has(l.id))).join("");
+  byId("layerStack").innerHTML = deviceDetailCard(d) + provisioningDetailCard(d) + deepHtml + layers.map(l => layerCard(l, openIds.has(l.id))).join("");
   renderIcons(byId("layerStack"));
   $$("#layerStack details").forEach(det => det.addEventListener("toggle", () => {
     det.closest(".layer-card")?.classList.toggle("is-open", det.open);
@@ -2076,17 +2101,17 @@ function renderDetail() {
 }
 function deviceDetailCard(d) {
   const mm = d.model_match || {};
-  const modelText = mm.model ? `${mm.brand || ""} ${mm.model}`.trim() : "未自动匹配（可在重命名中手动选择）";
+  const modelText = mm.model ? `${mm.brand || ""} ${mm.model}`.trim() : "未自动匹配";
   const prov = (d.provisioning_fields || []).map(f => `<tr><td>${esc(f.key ?? "")}</td><td>${esc(f.meaning || "")}</td><td>${esc(typeof f.value === "object" ? JSON.stringify(f.value) : f.value)}</td></tr>`).join("");
   const source = d.source || {};
   return `<details class="device-detail-card" open>
     <summary><strong>设备、机型与来源</strong><span class="muted small">自动可解析字段；缺失项不编造</span></summary>
     <div class="device-detail-grid">
       <div><span>厂商归属</span><b>${esc(d.vendor?.display || "未知")}</b></div>
-      <div><span>机型候选（离线库）</span><b>${esc(modelText)}</b><small>${esc(mm.source || "未自动匹配")}：不是设备实测结论；重命名时可手动选择/覆盖</small></div>
+      <div><span>机型候选（离线库）</span><b>${esc(modelText)}</b><small>${esc(mm.source || "未自动匹配")}：不是设备实测结论；仅详情参考，不参与重命名</small></div>
       <div><span>设备类型</span><b>${esc(d.device_type || "未知")}</b></div>
       <div><span>DeviceID（可能含设备标识）</span><b class="mono">${esc(d.device_id || "缺失")}</b></div>
-      <div><span>设备哈希字段</span><b class="mono">${esc(d.device_hash || "缺失")}</b></div>
+      <div><span>Verified Boot Hash（5.2）</span><b class="mono">${esc(d.device_hash || "缺失")}</b></div>
       <div><span>安全级别</span><b>${esc(d.security_level || "未知")}</b></div>
       <div><span>供应状态观察</span><b>${esc(typeof d.approval === "string" ? d.approval : "未知")}</b></div>
       <div><span>Keybox 索引 / 总数</span><b>${esc((d.keybox_index ?? "?") + " / " + (d.keybox_total ?? "?"))}</b></div>
@@ -2096,6 +2121,33 @@ function deviceDetailCard(d) {
       <div><span>运行模式</span><b>${esc(d.mode_label || d.mode || "")}</b></div>
     </div>
     <div class="deep-block"><h4>Provisioning 字段（只读）</h4>${prov ? `<div class="layer-table-wrap"><table class="layer-table"><thead><tr><th>字段</th><th>含义</th><th>值</th></tr></thead><tbody>${prov}</tbody></table></div>` : '<p class="muted small">没有 Provisioning 扩展，或扩展解析失败。</p>'}</div>
+  </details>`;
+}
+
+function provisioningDetailCard(d) {
+  const p = d.provisioning_summary || {};
+  const b = d.verified_boot_state || p.verified_boot_state || {};
+  const state = b.state || "未提供";
+  const tone = b.verdict === "pass" ? "good" : b.verdict === "fail" ? "bad" : "unknown";
+  const raw = p.present ? JSON.stringify(p.raw_cbor_map || {}, null, 2) : "";
+  const issued = p.certs_issued_30d;
+  const cell = (label, value, extra = "") =>
+    `<div class="rkp-cell${extra ? " " + extra : ""}"><span>${esc(label)}</span><b>${esc(value == null || value === "" ? "未提供" : value)}</b></div>`;
+  return `<details class="device-detail-card vbs-detail-card" open>
+    <summary><strong>RKP Provisioning 信息</strong><span class="muted small">Manufacturer · Certs Issued · System Patch Level · Verified Boot State · Form Factor · Verified Boot Hash · Raw CBOR Map</span></summary>
+    <div class="vbs-banner vbs-banner--${tone}">
+      <div><span>Verified Boot State</span><strong>${esc(state)}</strong></div>
+      <div class="vbs-verdict"><span class="status-pill status-pill--${tone}">${icon(b.verdict === "pass" ? "check" : b.verdict === "fail" ? "x" : "help")}${esc(b.label || "未知")}</span><small>${esc(b.meaning || "字段缺失或不可解析")} 当前检测要求 green；green=通过，orange=不通过。</small></div>
+    </div>
+    <div class="device-detail-grid rkp-grid">
+      ${cell("Manufacturer", p.manufacturer)}
+      ${cell("Certs Issued (30d)", issued == null ? "未提供" : String(issued))}
+      ${cell("System Patch Level", p.system_patch_level)}
+      ${cell("Verified Boot State", `${state} · ${b.label || "未知"}`)}
+      ${cell("Form Factor", p.form_factor)}
+      ${cell("Verified Boot Hash", p.verified_boot_hash || "未提供")}
+    </div>
+    <div class="deep-block"><h4>Raw CBOR Map</h4>${raw ? `<pre class="vbs-raw">${esc(raw)}</pre>` : '<p class="muted small">没有 Provisioning 扩展，或 CBOR 解析失败。</p>'}</div>
   </details>`;
 }
 

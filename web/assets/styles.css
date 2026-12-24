@@ -1194,3 +1194,26 @@ html[data-perf="balanced"] .ambient__noise { opacity: .1; }
 .device-detail-grid small { display: block; color: var(--faint); font-size: .58rem; margin-top: 2px; line-height: 1.45; }
 .device-detail-card .deep-block { margin-top: 8px; }
 @media (max-width: 760px) { .device-detail-grid { grid-template-columns: 1fr 1fr; } }
+
+/* RKP Provisioning / Verified Boot State */
+.vbs-detail-card { border-color: rgba(102, 207, 255, .18); }
+.vbs-banner { display: flex; align-items: center; gap: 14px; margin: 12px 0 4px; padding: 12px 14px; border: 1px solid var(--glass-border); border-radius: 13px; background: rgba(255,255,255,.025); }
+.vbs-banner--good { background: var(--good-bg); border-color: rgba(97,231,174,.22); }
+.vbs-banner--bad { background: var(--bad-bg); border-color: rgba(255,128,152,.26); }
+.vbs-banner--unknown { background: var(--unknown-bg); border-color: rgba(198,181,255,.2); }
+.vbs-banner > div:first-child > span { display: block; color: var(--muted); font-size: .62rem; letter-spacing: .04em; }
+.vbs-banner > div:first-child > strong { display: block; margin-top: 2px; font-family: var(--font-mono); font-size: 1.55rem; line-height: 1.15; color: var(--ink); }
+.vbs-banner--good > div:first-child > strong { color: var(--good); }
+.vbs-banner--bad > div:first-child > strong { color: var(--bad); }
+.vbs-verdict { margin-left: auto; text-align: right; display: flex; flex-direction: column; align-items: flex-end; gap: 5px; }
+.vbs-verdict small { color: var(--muted); font-size: .62rem; line-height: 1.5; }
+.rkp-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rkp-grid b { font-family: var(--font-mono); font-size: .66rem; line-height: 1.55; }
+.rkp-grid .rkp-cell > span { letter-spacing: .02em; }
+.vbs-raw { margin: 0; max-height: 420px; overflow: auto; white-space: pre-wrap; word-break: break-word; font-family: var(--font-mono); font-size: .66rem; line-height: 1.55; color: var(--ink-soft); background: rgba(2,7,14,.42); border-radius: 9px; padding: 10px; }
+.vbs-pill { font-family: var(--font-mono); }
+@media (max-width: 760px) {
+  .vbs-banner { flex-direction: column; align-items: flex-start; }
+  .vbs-verdict { margin-left: 0; text-align: left; align-items: flex-start; }
+  .rkp-grid { grid-template-columns: 1fr 1fr; }
+}

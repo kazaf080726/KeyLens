@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hashlib
+import re
 import shutil
 import tempfile
 import time
@@ -56,9 +57,14 @@ class RenameTests(unittest.TestCase):
             out = Path(out_td) / "copies"
             preview = build_preview(job, mode="copy", copy_dir=str(out))
             self.assertFalse(out.exists(), "preview must not create the output directory")
-            self.assertTrue(all(n.startswith(("小米_", "Google_", "OnePlus_", "其他_", "未知_"))
-                                for n in [r["new_name"] for r in preview["rows"]]))
+            self.assertTrue(all(re.match(
+                r"^(小米|Google|OnePlus|其他|未知)-\d{4}-\d{2}-\d{2}-(green|orange|yellow|red|未提供)\.xml$", n)
+                for n in [r["new_name"] for r in preview["rows"]]))
             self.assertTrue(all(r["new_name"].endswith(".xml") for r in preview["rows"]))
+            self.assertEqual({r["verified_boot_state"] for r in preview["rows"]}, {"orange", "未提供"})
+            self.assertEqual(preview["stats"]["vbs_orange"], 1)
+            self.assertEqual(preview["stats"]["vbs_unknown"], 1)
+            self.assertEqual(preview["stats"]["vbs_green"], 0)
             mapping = execute_rename(job, preview)
             self.assertEqual(mapping["stats"]["success"], 2)
             self.assertFalse(mapping["stats"]["failed"])

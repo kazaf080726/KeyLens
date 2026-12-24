@@ -14,7 +14,11 @@ from .naming import expiry_date_of, sanitize_component, vendor_name_of
 
 TERM_EXPLAIN = [
     ("密钥编号", "本批次内的稳定编号，便于追溯。" ),
-    ("状态", "本地静态结论：有效/无效/已过期/未生效/格式异常/未知。"),
+    ("状态", "本地静态结论：有效/无效/已过期/未生效/格式异常/未知；当前检测还要求 Verified Boot State=green。"),
+    ("Verified Boot State", "RKP Provisioning Information 字段 8（供应时状态）：green=通过；orange=不通过；未提供/无法识别=未知。"),
+    ("System Patch Level", "RKP Provisioning Information 字段 7，是供应时的系统安全补丁级别（YYYYMMDD），不是证书到期日期。"),
+    ("Verified Boot Hash", "RKP Provisioning 样本扩展字段 5.2 的 Verified Boot Hash（64-hex）；不是当前开机状态。"),
+    ("Raw CBOR Map", "证书 RKP Provisioning 扩展解码后的原始 CBOR map。"),
     ("完整性", "结构、私钥、证书链和元数据的检查结果，不等于线上可用。"),
     ("主密钥建议", "同厂商+设备类型组内，满足本地静态条件且剩余有效期更长、置信度更高的候选。"),
     ("置信度", "对当前静态结论的把握；不是 Google 线上通过率。"),
@@ -53,6 +57,8 @@ def summary_row(result: Dict[str, Any]) -> List[str]:
     date = expiry_date_of(result) or "未知"
     remaining = expiry.get("display") or "未知"
     anomalies = "；".join((result.get("anomalies") or [])[:3])
+    boot = result.get("verified_boot_state") or {}
+    rkp = result.get("provisioning_summary") or {}
     return [
         result.get("id", ""),
         result.get("mode_label") or "本地版",
@@ -75,6 +81,13 @@ def summary_row(result: Dict[str, Any]) -> List[str]:
         (result.get("revocation") or {}).get("label") or "未知",
         (result.get("revocation") or {}).get("source_label") or "无",
         (result.get("revocation") or {}).get("fetched_at") or "",
+        boot.get("state") or "未提供",
+        boot.get("label") or "未知",
+        rkp.get("manufacturer") or "未提供",
+        rkp.get("certs_issued_30d") if rkp.get("certs_issued_30d") is not None else "未提供",
+        rkp.get("system_patch_level") or "未提供",
+        rkp.get("form_factor") or "未提供",
+        rkp.get("verified_boot_hash") or "未提供",
     ]
 
 
@@ -83,6 +96,8 @@ CSV_HEADERS = [
     "剩余/已过期天数", "完整性", "吊销状态", "主备建议", "置信度", "异常摘要",
     "一句话结论", "指纹短号", "重复标记", "设备ID", "到期本地时刻",
     "吊销来源", "吊销数据时间",
+    "Verified Boot State", "VBS 判定", "Manufacturer", "Certs Issued (30d)",
+    "System Patch Level", "Form Factor", "Verified Boot Hash",
 ]
 
 
@@ -197,6 +212,9 @@ def export_summary_markdown(job, manager, directory: Optional[Path] = None) -> P
             ["格式异常", job.summary_counts.get("format_error", 0)],
             ["未知/需人工确认", job.summary_counts.get("unknown", 0)],
             ["已吊销", job.summary_counts.get("revoked", 0)],
+            ["Verified Boot State = green（通过）", job.summary_counts.get("vbs_green", 0)],
+            ["Verified Boot State = orange（不通过）", job.summary_counts.get("vbs_orange", 0)],
+            ["Verified Boot State 其他/缺失", job.summary_counts.get("vbs_other", 0)],
             ["重复项", job.summary_counts.get("duplicates", 0)],
         ]),
         "",
@@ -248,6 +266,8 @@ def export_summary_markdown(job, manager, directory: Optional[Path] = None) -> P
     lines += ["## 逐密钥摘要", ""]
     for r in job.results:
         status = r.get("status") or {}
+        boot = r.get("verified_boot_state") or {}
+        rkp = r.get("provisioning_summary") or {}
         lines += [
             f"### {r.get('id')} · {(r.get('vendor') or {}).get('display', '未知')} · {status.get('label', '未知')}",
             "",
@@ -256,6 +276,13 @@ def export_summary_markdown(job, manager, directory: Optional[Path] = None) -> P
             f"- 状态原因：{status.get('reason', '')}",
             f"- 到期日期：{expiry_date_of(r) or '未知'}（{r.get('expiry', {}).get('display', '未知')}）",
             f"- 完整性：{(r.get('integrity') or {}).get('label', '未知')}",
+            f"- Verified Boot State：{boot.get('state') or '未提供'} · {boot.get('label') or '未知'}（当前检测要求 green）",
+            f"- RKP Provisioning：Manufacturer={rkp.get('manufacturer') or '未提供'}；"
+            f"Certs Issued (30d)={rkp.get('certs_issued_30d') if rkp.get('certs_issued_30d') is not None else '未提供'}；"
+            f"System Patch Level={rkp.get('system_patch_level') or '未提供'}；"
+            f"Form Factor={rkp.get('form_factor') or '未提供'}；"
+            f"Verified Boot Hash={rkp.get('verified_boot_hash') or '未提供'}；"
+            f"Raw CBOR Map={json.dumps(rkp.get('raw_cbor_map') or {}, ensure_ascii=False)}",
             f"- 主备建议：{(r.get('recommendation') or {}).get('role', '未排序')}",
             f"- 吊销状态：{(r.get('revocation') or {}).get('label', '未知')}（{(r.get('revocation') or {}).get('source_label', '无')}）",
             f"- 置信度：{status.get('confidence', 0):.0%}",
@@ -289,10 +316,12 @@ def export_summary_text(job, manager, directory: Optional[Path] = None) -> Path:
         "【总览】",
     ]
     for r in job.results:
+        boot = r.get("verified_boot_state") or {}
         lines.append(
             f"{r.get('id')} | {(r.get('vendor') or {}).get('display', '未知')} | "
             f"{(r.get('status') or {}).get('label', '未知')} | "
             f"{expiry_date_of(r) or '未知'} | {r.get('expiry', {}).get('display', '未知')} | "
+            f"{boot.get('state') or '未提供'}（{boot.get('label') or '未知'}） | "
             f"{(r.get('recommendation') or {}).get('role', '未排序')}"
         )
         lines.append(f"  {r.get('one_line', '')}")
@@ -330,6 +359,8 @@ def export_key_report(job, manager, key_id: str, fmt: str = "md",
         return path
     if fmt == "txt":
         path = _unique_path(directory, _safe_name(base, "报告") + ".txt")
+        boot = detail.get("verified_boot_state") or {}
+        rkp = detail.get("provisioning_summary") or {}
         lines = [
             f"{key_id} 密钥详细报告",
             "=" * 48,
@@ -340,6 +371,9 @@ def export_key_report(job, manager, key_id: str, fmt: str = "md",
             f"厂商：{(detail.get('vendor') or {}).get('display')}；设备：{detail.get('device_type') or '未知'}",
             f"到期：{expiry_date_of(detail) or '未知'}（{detail.get('expiry', {}).get('display')}）",
             f"完整性：{(detail.get('integrity') or {}).get('label')}",
+            f"Verified Boot State：{boot.get('state') or '未提供'} · {boot.get('label') or '未知'}（当前检测要求 green；green=通过，orange=不通过）",
+            f"Manufacturer：{rkp.get('manufacturer') or '未提供'}；Certs Issued (30d)：{rkp.get('certs_issued_30d') if rkp.get('certs_issued_30d') is not None else '未提供'}；System Patch Level：{rkp.get('system_patch_level') or '未提供'}；Form Factor：{rkp.get('form_factor') or '未提供'}；Verified Boot Hash：{rkp.get('verified_boot_hash') or '未提供'}",
+            f"Raw CBOR Map：{json.dumps(rkp.get('raw_cbor_map') or {}, ensure_ascii=False)}",
             f"主备：{(detail.get('recommendation') or {}).get('role')}",
             "",
         ]
@@ -366,6 +400,8 @@ def export_key_report(job, manager, key_id: str, fmt: str = "md",
         path.write_text("\n".join(lines), encoding="utf-8")
         return path
     path = _unique_path(directory, _safe_name(base, "报告") + ".md")
+    boot = detail.get("verified_boot_state") or {}
+    rkp = detail.get("provisioning_summary") or {}
     lines = [
         f"# {key_id} 密钥详细报告 · {detail.get('mode_label', '本地版')}",
         "",
@@ -378,6 +414,23 @@ def export_key_report(job, manager, key_id: str, fmt: str = "md",
         f"- 完整性：{(detail.get('integrity') or {}).get('label')}",
         f"- 主备建议：{(detail.get('recommendation') or {}).get('role')}",
         f"- 到期规则：{dates.EXPIRY_RULE}",
+        "",
+        "## RKP Provisioning 关键字段",
+        "",
+        "| 字段 | 值 |",
+        "|---|---|",
+        f"| Manufacturer | {_md_escape(rkp.get('manufacturer') or '未提供')} |",
+        f"| Certs Issued (30d) | {_md_escape(rkp.get('certs_issued_30d') if rkp.get('certs_issued_30d') is not None else '未提供')} |",
+        f"| System Patch Level | {_md_escape(rkp.get('system_patch_level') or '未提供')} |",
+        f"| Verified Boot State | {_md_escape(boot.get('state') or '未提供')} · {_md_escape(boot.get('label') or '未知')}（当前检测要求 green；green=通过，orange=不通过） |",
+        f"| Form Factor | {_md_escape(rkp.get('form_factor') or '未提供')} |",
+        f"| Verified Boot Hash | {_md_escape(rkp.get('verified_boot_hash') or '未提供')} |",
+        "",
+        "**Raw CBOR Map**",
+        "",
+        "```json",
+        json.dumps(rkp.get("raw_cbor_map") or {}, ensure_ascii=False, indent=2),
+        "```",
         "",
     ]
     deep = detail.get("online_deep") or {}

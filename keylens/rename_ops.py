@@ -18,6 +18,11 @@ from pathlib import Path
 from typing import Any, Callable, Dict, Iterable, List, Optional, Sequence, Tuple
 
 from .models import catalog
+from .provisioning import (
+    boot_state_from_result,
+    filename_boot_state,
+    filename_date,
+)
 
 from .naming import (
     INVALID_FILENAME_CHARS,
@@ -119,12 +124,17 @@ def inplace_block_reason(doc) -> str:
 
 def rename_basename(result: Dict[str, Any], doc,
                     model_entry: Optional[Dict[str, Any]] = None) -> str:
-    vendor = _short_component(vendor_label(result, model_entry), "未知", 32)
-    model = _short_component((model_entry or {}).get("model") or "机型未知", "机型未知", 56)
-    date = expiry_date_of(result) or "日期未知"
-    role = role_label(result)
+    """New filename rule: 厂商-日期-Verified Boot State + original extension.
+
+    ``model_entry`` is accepted for API compatibility but is deliberately not
+    part of the filename any more.
+    """
+    vendor = _short_component(vendor_label(result), "未知", 32)
+    date, _ = filename_date(result)
+    date = date or "日期未知"
+    boot = _short_component(filename_boot_state(result), "未提供", 24)
     ext = source_extension(doc)
-    stem = f"{vendor}_{model}_{date}_{role}"
+    stem = f"{vendor}-{date}-{boot}"
     if len(stem) > 180:
         stem = stem[:180].rstrip(" ._")
     return stem + ext
@@ -181,12 +191,25 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
     rows: List[Dict[str, Any]] = []
     stats = {"total": len(results), "selected": len(results), "collisions": 0,
              "unknown_date": 0, "unknown_vendor": 0, "blocked": 0, "same": 0,
-             "inplace_eligible": 0, "inplace_blocked": 0, "unknown_model": 0}
+             "inplace_eligible": 0, "inplace_blocked": 0, "unknown_model": 0,
+             "vbs_green": 0, "vbs_orange": 0, "vbs_other": 0, "vbs_unknown": 0}
     for result in results:
         key_id = result.get("id")
         doc = job.docs_by_id.get(key_id)
         expiry = expiry_date_of(result) or "日期未知"
-        if expiry == "日期未知":
+        rename_date, date_basis = filename_date(result)
+        name_date = rename_date or "日期未知"
+        boot = boot_state_from_result(result)
+        boot_state = boot.get("state") or "未提供"
+        if boot.get("verdict") == "pass":
+            stats["vbs_green"] += 1
+        elif boot.get("state") == "orange":
+            stats["vbs_orange"] += 1
+        elif boot.get("verdict") == "fail":
+            stats["vbs_other"] += 1
+        else:
+            stats["vbs_unknown"] += 1
+        if name_date == "日期未知":
             stats["unknown_date"] += 1
         source = getattr(doc, "source", {}) if doc else {}
         source_name = str(source.get("display_name") or source.get("name") or "")
@@ -204,7 +227,7 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
         if not model_entry:
             stats["unknown_model"] += 1
         keybox_vendor = vendor_label(result)
-        filename_vendor = vendor_label(result, model_entry)
+        filename_vendor = keybox_vendor
         if filename_vendor == "未知":
             stats["unknown_vendor"] += 1
         model_aliases = (model_entry or {}).get("aliases") or []
@@ -226,6 +249,12 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
             "model_type": (model_entry or {}).get("type") or "",
             "model_aliases": list(model_aliases)[:12],
             "expiry": expiry,
+            "date": name_date,
+            "date_basis": date_basis,
+            "verified_boot_state": boot_state,
+            "verified_boot_verdict": boot.get("verdict") or "unknown",
+            "verified_boot_label": boot.get("label") or "未知",
+            "verified_boot_tone": boot.get("tone") or "unknown",
             "role": role_label(result),
             "mode": mode,
             "status": "ready",
@@ -242,7 +271,7 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
             rows.append(row)
             continue
 
-        base = rename_basename(result, doc, model_entry)
+        base = rename_basename(result, doc)
         if mode == "inplace":
             if block_reason:
                 row.update(status="blocked", problem=block_reason)
@@ -292,7 +321,7 @@ def build_preview(job, *, mode: str = "copy", selected_ids: Optional[Sequence[st
         "job_id": job.id,
         "mode": mode,
         "copy_dir": str(target_root) if target_root else "",
-        "rule": "格式：[厂商]_[机型]_[到期日期]_[主/备/候选/未定] + 原扩展名；机型来自离线型号库，无法确定写“机型未知”；日期 YYYY-MM-DD；未知日期写“日期未知”；重名追加 _2、_3；不覆盖已有文件。",
+        "rule": "格式：[厂商]-[日期]-[Verified Boot State] + 原扩展名；日期取 System Patch Level（map[7]，YYYY-MM-DD），缺失时回退叶证书到期日期；状态取 Provisioning map[8]（green=通过，orange=不通过，未识别写“未提供”）；重名追加 _2、_3；不覆盖已有文件。",
         "note": ("原地模式会修改原文件名称，建议先备份；同名/多 keybox/上传输入会标为未定。"
                  if mode == "inplace" else
                  "副本模式只写新文件，原文件保持不变；多 keybox 文件会拆分为多个副本。"),
@@ -316,12 +345,14 @@ def _write_mapping(mapping: Dict[str, Any], directory: Path) -> Dict[str, Any]:
     with csv_path.open("w", encoding="utf-8-sig", newline="") as fh:
         writer = csv.writer(fh)
         writer.writerow(["密钥编号", "运行模式", "执行方式", "原名称", "原路径", "新名称", "新路径",
-                         "状态", "厂商", "机型", "机型来源", "机型品牌", "到期日期", "主/备", "失败/未定原因"])
+                         "状态", "厂商", "日期", "日期来源", "Verified Boot State", "VBS 判定",
+                         "到期日期", "主/备", "失败/未定原因"])
         for r in mapping.get("rows", []):
             writer.writerow([r.get("id"), r.get("runtime_mode", ""), r.get("mode_label", ""),
                              r.get("original", ""), r.get("source_path", ""), r.get("new_name", ""),
                              r.get("new_path", ""), r.get("status", ""), r.get("vendor", ""),
-                             r.get("model", ""), r.get("model_source", ""), r.get("model_brand", ""),
+                             r.get("date", ""), r.get("date_basis", ""),
+                             r.get("verified_boot_state", ""), r.get("verified_boot_label", ""),
                              r.get("expiry", ""), r.get("role", ""), r.get("reason", "")])
     lines = [
         "# KeyLens 重命名映射",
@@ -332,11 +363,13 @@ def _write_mapping(mapping: Dict[str, Any], directory: Path) -> Dict[str, Any]:
         f"- 输出目录：`{mapping.get('output_dir')}`",
         f"- 规则：{mapping.get('rule')}",
         "",
-        "| 编号 | 原路径 | 新名称 | 状态 | 原因 |",
-        "|---|---|---|---|---|",
+        "| 编号 | 原路径 | 日期 | Verified Boot State | 新名称 | 状态 | 原因 |",
+        "|---|---|---|---|---|---|---|",
     ]
     for r in mapping.get("rows", []):
-        lines.append(f"| {r.get('id')} | `{r.get('source_path')}` | `{r.get('new_name')}` | {r.get('status')} | {r.get('reason')} |")
+        lines.append(f"| {r.get('id')} | `{r.get('source_path')}` | {r.get('date', '')} | "
+                     f"{r.get('verified_boot_state', '')} / {r.get('verified_boot_label', '')} | "
+                     f"`{r.get('new_name')}` | {r.get('status')} | {r.get('reason')} |")
     md_path.write_text("\n".join(lines), encoding="utf-8")
     mapping.update({"mapping_json": str(json_path), "mapping_csv": str(csv_path),
                     "mapping_md": str(md_path)})

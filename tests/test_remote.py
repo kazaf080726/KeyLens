@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import json
+import copy
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import patch
 
@@ -120,17 +122,22 @@ class RemoteTests(unittest.TestCase):
     def test_status_semantics_revoked_failed_and_cache(self):
         idx = ReferenceIndex(str(ROOT))
         doc = parsed_doc()
+        # This test covers revocation status precedence, so make the decoded
+        # provisioning gate green and keep time inside the certificate window.
+        doc = copy.deepcopy(doc)
+        doc.provisioning["8"] = "green"
+        now = datetime(2026, 12, 11, 1, 30, tzinfo=timezone(timedelta(hours=8)))
         svc = RevocationService(str(self.base))
         with patch("keylens.remote.urlopen", return_value=FakeResponse(self.payload)):
             ctx = svc.online_context(force=True)
-        result = analyze_document(doc, idx, mode="online", revocation_context=ctx)
+        result = analyze_document(doc, idx, now=now, mode="online", revocation_context=ctx)
         self.assertEqual(result["status"]["key"], "revoked")
         self.assertFalse(result["usage"]["eligible"])
         # Force the no-cache failure branch.
         Path(svc.cache_path).unlink()
         with patch("keylens.remote.urlopen", side_effect=TimeoutError("blocked")):
             failed = svc.online_context(force=True)
-        result2 = analyze_document(doc, idx, mode="online", revocation_context=failed)
+        result2 = analyze_document(doc, idx, now=now, mode="online", revocation_context=failed)
         self.assertEqual(result2["revocation"]["state"], "query_failed")
         self.assertEqual(result2["status"]["key"], "valid")
         self.assertIn("查询失败", result2["one_line"])

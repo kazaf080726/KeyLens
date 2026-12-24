@@ -527,6 +527,10 @@ class Job:
         role_counts = Counter(r.get("recommendation", {}).get("role", "未排序") for r in results)
         vendor_counts = Counter(r.get("vendor", {}).get("category", "unknown") for r in results)
         integrity_counts = Counter("完整" if r.get("integrity", {}).get("complete") else "不完整/未知" for r in results)
+        boot_counts = Counter(
+            ((r.get("verified_boot_state") or {}).get("state") or "unknown")
+            for r in results
+        )
         return {
             "total": len(results),
             "valid": status_counts.get("valid", 0),
@@ -538,6 +542,9 @@ class Job:
             "revoked": sum(1 for r in results
                                if r.get("status", {}).get("key") == "revoked"
                                or (r.get("revocation") or {}).get("state") == "revoked"),
+            "vbs_green": boot_counts.get("green", 0),
+            "vbs_orange": boot_counts.get("orange", 0),
+            "vbs_other": sum(v for k, v in boot_counts.items() if k not in ("green", "orange")),
             "main": role_counts.get("主密钥建议", 0),
             "backup": role_counts.get("备用密钥建议", 0),
             "candidates": role_counts.get("候选/需人工确认", 0) + role_counts.get("候选/不参与主备", 0),
@@ -576,6 +583,7 @@ class Job:
         return {
             "vendor": bucket(lambda r: r.get("vendor", {}).get("display", "未知")),
             "status": bucket(lambda r: r.get("status", {}).get("label", "未知")),
+            "vbs": bucket(lambda r: ((r.get("verified_boot_state") or {}).get("state") or "未提供")),
             "device": bucket(lambda r: r.get("device_type") or "未知"),
             "role": bucket(lambda r: r.get("recommendation", {}).get("role", "未排序")),
             "anomaly": bucket(lambda r: "有异常" if r.get("anomalies") else "无异常"),

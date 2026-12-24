@@ -15,6 +15,10 @@ from .asn1 import ASN1Error, CertificateInfo, parse_der_children
 from .checks import ChainAnalysis, analyze_chain
 from .features import compare_features, feature_vector
 from .parser import ParsedDoc, normalize_vendor, sha256_bytes
+from .provisioning import (
+    verified_boot_state_info,
+    provisioning_summary,
+)
 from .refs import ReferenceIndex
 from .root_registry import identify_root
 from .remote import RevocationContext, evaluate_certificates
@@ -378,6 +382,12 @@ def build_integrity(doc: ParsedDoc, chain: ChainAnalysis,
         approval or "缺失",
         "可读取 APPROVED/NOT_APPROVED（非 AOSP 标准字段）",
         "扩展字段 5.1 的观察值；语义需人工确认", "high")
+    boot_state = verified_boot_state_info(doc.provisioning)
+    add("verified_boot_state", "Verified Boot State", "metadata",
+        boot_state["verdict"], boot_state.get("state") or "未提供",
+        "green（通过）；orange / yellow / red（不通过）",
+        "Provisioning Information map[8]（字段 8）；green=通过，orange=不通过，缺失=未知",
+        "normal")
     trun = False
     trun_detail = ""
     if doc.format == "android_keybox_xml":
@@ -613,6 +623,11 @@ def determine_status(doc: ParsedDoc, integrity: Dict[str, Any],
     if phase == "unknown":
         return result("unknown", "无法从证书读取可用的到期时间", 0.55,
                       ["notAfter 缺失或不可解析"])
+    boot_state = verified_boot_state_info(doc.provisioning)
+    if boot_state["verdict"] == "fail":
+        return result("invalid", boot_state["reason"], 0.99,
+                      [boot_state["meaning"],
+                       "当前检测加强要求：Verified Boot State 只有 green 才通过；orange 不通过。"])
     if not integrity.get("complete"):
         return result("unknown", "静态检查存在未通过项或未知项，不能直接判为可用", 0.7,
                       [f"完整性：{integrity.get('label')}"])
@@ -641,10 +656,15 @@ def determine_status(doc: ParsedDoc, integrity: Dict[str, Any],
                           0.65,
                           [f"最近分：无效 {ref_invalid:.1f} / 有效 {ref_valid:.1f}",
                            f"组拟合：无效 {ifit:.1f} / 有效 {vfit:.1f}"])
+        if boot_state["verdict"] != "pass":
+            return result("unknown", boot_state["reason"], 0.68,
+                          [boot_state["meaning"],
+                           "不能把缺失或不可识别的 Verified Boot State 当作通过。"])
         return result("valid",
-                      "本地静态检查通过：私钥匹配、证书链验签通过、未过期、供应状态 APPROVED",
+                      "本地静态检查通过：私钥匹配、证书链验签通过、未过期、Verified Boot State green、供应状态 APPROVED",
                       0.93,
                       ["有效期规则：" + dates.EXPIRY_RULE,
+                       "Verified Boot State = green（Provisioning map[8]）",
                        "注意：本地通过不等于 Google 线上/吊销检查通过"])
     return result("unknown",
                   "缺少可读取的供应状态字段，无法确认是否符合实际使用要求",
@@ -683,6 +703,10 @@ def usage_assessment(doc: ParsedDoc, status: Dict[str, Any], vendor: Dict[str, A
         "fail" if status["key"] in ("expired", "not_started") else "unknown"),
         date_info["expiry_metrics"].get("display", "未知"),
         "本机系统时钟；规则：" + dates.EXPIRY_RULE)
+    boot_state = verified_boot_state_info(doc.provisioning)
+    add("Verified Boot State 为 green", boot_state["verdict"],
+        f"{boot_state.get('state') or '未提供'} · {boot_state['label']}",
+        "Provisioning Information map[8]；green=通过，orange=不通过，缺失=未知")
     add("供应状态 APPROVED", "pass" if approval == "APPROVED" else "fail" if approval == "NOT_APPROVED" else "unknown",
         approval or "字段缺失/无法读取",
         "扩展字段 5.1（非 AOSP 标准，需人工确认）")
@@ -720,6 +744,7 @@ def usage_assessment(doc: ParsedDoc, status: Dict[str, Any], vendor: Dict[str, A
     unknown_n = sum(1 for r in requirements if r["result"] == "unknown")
     phone_ok = device_type == "PHONE"
     eligible = (status["key"] == "valid" and approval == "APPROVED"
+                and boot_state["verdict"] == "pass"
                 and integrity.get("complete") and phone_ok
                 and (root_info.get("recognized") is True)
                 and revocation.get("state") != "revoked"
@@ -739,12 +764,10 @@ def usage_assessment(doc: ParsedDoc, status: Dict[str, Any], vendor: Dict[str, A
     if approval == "NOT_APPROVED":
         risks.append("供应状态为 NOT_APPROVED（该字段非 AOSP 标准，需确认来源含义）")
     prov = _prov_map(doc)
-    boot = prov.get("8")
-    if boot:
-        if str(boot).lower() == "orange":
-            risks.append("供应记录 Verified Boot = orange；AOSP 定义为 bootloader 已解锁")
-        elif str(boot).lower() in ("yellow", "red"):
-            risks.append(f"供应记录 Verified Boot = {boot}；详见 AOSP 语义")
+    if boot_state["verdict"] == "fail":
+        risks.append(f"Verified Boot State = {boot_state.get('state')}：当前检测不通过（要求 green）")
+    elif boot_state["verdict"] == "unknown":
+        risks.append("Verified Boot State 未提供/无法识别，不能确认通过（要求 green）")
     issued = prov.get("1")
     if isinstance(issued, int) and issued > 1024:
         risks.append(f"近 30 天签发证书数字段异常偏高（{issued}），AOSP 提示可能作为滥用信号")
@@ -826,6 +849,7 @@ def _one_line(doc: ParsedDoc, vendor: Dict[str, Any], status: Dict[str, Any],
                 f"但本地缓存命中已吊销（{rev.get('raw_status') or 'REVOKED'}，可能不是最新）；"
                 f"不建议使用。")
     if key == "valid":
+        vbs = verified_boot_state_info(doc.provisioning).get("state") or "未提供"
         if mode == "online":
             if rev_state == "not_revoked":
                 rev_text = "联网吊销未命中；高置信度候选"
@@ -839,14 +863,15 @@ def _one_line(doc: ParsedDoc, vendor: Dict[str, Any], status: Dict[str, Any],
             else:
                 rev_text = "联网吊销数据不可用，状态未知；候选/需人工确认"
             return (f"{vendor['display']} {dt}keybox，本地验签通过，{date_text}，"
-                    f"{rev_text}；吊销未命中 ≠ Play Integrity 必过。")
+                    f"Verified Boot State {vbs}；{rev_text}；吊销未命中 ≠ Play Integrity 必过。")
         cache_text = {
             "revoked": "本地缓存显示已吊销",
             "cache": "本地缓存未命中（可能不是最新）",
             "local_no_cache": "无本地吊销缓存",
         }.get(rev_state, "吊销状态未知")
         return (f"{vendor['display']} {dt}keybox，本地验签通过，{date_text}，"
-                f"供应状态 {approval or '未知'}；{cache_text}，排序未包含实时吊销。")
+                f"Verified Boot State {vbs}，供应状态 {approval or '未知'}；"
+                f"{cache_text}，排序未包含实时吊销。")
     if key == "expired":
         return f"{vendor['display']} {dt}keybox，{date_text}，已过期，不建议使用。"
     if key == "not_started":
@@ -907,6 +932,8 @@ def _online_deep(doc: ParsedDoc, result: Dict[str, Any], root_info: Dict[str, An
     rev_state = revocation.get("state")
     rev_ok = (rev_state == "not_revoked"
               or (rev_state == "cache" and revocation.get("cache_trusted") is True))
+    boot = result.get("verified_boot_state") or verified_boot_state_info(doc.provisioning)
+    boot_gate = {"pass": "pass", "fail": "fail"}.get(boot.get("verdict"), "unknown")
     rating_items = [
         {"key": "chain", "label": "证书链完整", "state": chain_state,
          "detail": {"pass": "逐环签名与颁发者关系通过", "fail": "链签名/结构未全部通过",
@@ -918,6 +945,8 @@ def _online_deep(doc: ParsedDoc, result: Dict[str, Any], root_info: Dict[str, An
          "detail": f"{result.get('expiry', {}).get('display', '日期未知')}"},
         {"key": "root", "label": "根类型可识别", "state": "pass" if root_known else "fail",
          "detail": root_info.get("label", "Unknown")},
+        {"key": "verified_boot_state", "label": "Verified Boot State", "state": boot_gate,
+         "detail": f"{boot.get('state') or '未提供'} · {boot.get('label', '未知')}（要求 green）"},
         {"key": "revocation", "label": "吊销未命中", "state": "pass" if rev_ok else ("fail" if rev_state == "revoked" else "unknown"),
          "detail": ("使用 12 小时内的官方缓存，未命中" if rev_state == "cache" and rev_ok
                     else revocation.get("summary", "联网状态未知"))},
@@ -944,7 +973,7 @@ def _online_deep(doc: ParsedDoc, result: Dict[str, Any], root_info: Dict[str, An
         "rating": {
             "level": rating,
             "items": rating_items,
-            "note": "链完整 + 私钥匹配 + 未过期 + 根类型可识别 + 吊销未命中；吊销未命中不等于 Play Integrity 必然通过。",
+            "note": "链完整 + 私钥匹配 + 未过期 + 根类型可识别 + Verified Boot State green + 吊销未命中；吊销未命中不等于 Play Integrity 必然通过。",
         },
         "mode": mode,
         "mode_label": "联网版",
@@ -1085,6 +1114,8 @@ def analyze_document(doc: ParsedDoc, ref_index: Optional[ReferenceIndex],
         "certificates": doc.certs_public(),
         "private_key": doc.public_private_key(),
         "provisioning": doc.provisioning_public(),
+        "provisioning_summary": provisioning_summary(doc.provisioning),
+        "verified_boot_state": verified_boot_state_info(doc.provisioning),
         "provisioning_fields": _provisioning_fields(doc),
         "xml_meta": doc.xml_meta,
         "parse_errors": doc.parse_errors,

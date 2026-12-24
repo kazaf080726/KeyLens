@@ -62,12 +62,14 @@ class ModelCatalogTests(unittest.TestCase):
             row = preview["rows"][0]
             self.assertEqual(row["model"], "Pixel 9 Pro")
             self.assertEqual(row["model_source"], "auto")
-            self.assertEqual(row["new_name"], "Google_Pixel 9 Pro_2026-12-13_未定.xml")
+            # The new filename is 厂商-日期-VBS; a model choice is detail-only
+            # and must not affect the filename.
+            self.assertEqual(row["new_name"], "Google-2026-12-13-未提供.xml")
             manual = build_preview(job, mode="copy", model_assignments={kid: "huawei:mate70pro"})
-            self.assertEqual(manual["rows"][0]["new_name"], "华为_Mate 70 Pro_2026-12-13_未定.xml")
-            self.assertTrue(manual["rows"][0]["vendor_conflict"])
+            self.assertEqual(manual["rows"][0]["new_name"], "Google-2026-12-13-未提供.xml")
+            self.assertEqual(manual["rows"][0]["model"], "Mate 70 Pro")
             unknown = build_preview(job, mode="copy", model_assignments={kid: ""})
-            self.assertEqual(unknown["rows"][0]["new_name"], "Google_机型未知_2026-12-13_未定.xml")
+            self.assertEqual(unknown["rows"][0]["new_name"], "Google-2026-12-13-未提供.xml")
             detail = manager.key_detail(job.id, kid)
             self.assertEqual(detail["model_match"]["model"], "Pixel 9 Pro")
             titles = [t.get("title") for t in detail["layers"][4].get("tables", [])]
